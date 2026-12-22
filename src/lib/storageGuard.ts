@@ -5,10 +5,25 @@ export function isPaidRecord(sub: any): boolean {
   return Number(sub?.amount_cents || 0) > 0 && sub?.stripe_payment_intent !== "free_trial";
 }
 
-export function getChainUploadLimits(sub: any) {
+export function getChainUploadLimits(sub: any, isTeamTest: boolean = false): {
+  isPaid: boolean;
+  isTeamTest: boolean;
+  maxFileBytes: number;
+  maxFiles: number | null;
+} {
+  const teamBypass = isTeamTest || sub?.stripe_payment_intent === "team_test";
+  if (teamBypass) {
+    return {
+      isPaid: true,
+      isTeamTest: true,
+      maxFileBytes: config.teamMaxArtifactBytes,
+      maxFiles: null,
+    };
+  }
   const isPaid = isPaidRecord(sub);
   return {
     isPaid,
+    isTeamTest: false,
     maxFileBytes: isPaid ? config.paidMaxArtifactBytes : config.freeMaxArtifactBytes,
     maxFiles: isPaid ? config.paidMaxArtifactsPerChain : config.freeMaxArtifactsPerChain,
   };

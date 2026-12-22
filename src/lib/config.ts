@@ -45,6 +45,7 @@ export const config = {
   freeEngravedLimit: optInt("FREE_ENGRAVED_LIMIT", 100),
   freeMaxArtifactBytes: optInt("FREE_MAX_ARTIFACT_BYTES", 2 * 1024 * 1024),
   paidMaxArtifactBytes: optInt("PAID_MAX_ARTIFACT_BYTES", 15 * 1024 * 1024),
+  teamMaxArtifactBytes: optInt("TEAM_MAX_ARTIFACT_BYTES", 100 * 1024 * 1024),
   freeMaxArtifactsPerChain: optInt("FREE_MAX_ARTIFACTS_PER_CHAIN", 5),
   paidMaxArtifactsPerChain: optInt("PAID_MAX_ARTIFACTS_PER_CHAIN", 25),
   maxArtifactBytes: optInt("FREE_MAX_ARTIFACT_BYTES", 2 * 1024 * 1024),

@@ -67,13 +67,17 @@ export function isAdminAuthorized(req: NextRequest): boolean {
   return verifyAdminSecretValue(req.headers.get("x-admin-secret"));
 }
 
-export function isTeamTestAuthorized(req: NextRequest): boolean {
-  if (isAdminAuthorized(req)) return true;
+export function isTeamTestCookieValid(cookieValue: string | null | undefined): boolean {
   const expectedCookie = getTeamTestCookieValue();
   if (!expectedCookie) return false;
-  const actualCookie = String(req.cookies.get(TEAM_TEST_COOKIE)?.value || "").trim();
+  const actualCookie = String(cookieValue || "").trim();
   if (!actualCookie) return false;
   return safeEqualString(expectedCookie, actualCookie);
+}
+
+export function isTeamTestAuthorized(req: NextRequest): boolean {
+  if (isAdminAuthorized(req)) return true;
+  return isTeamTestCookieValid(req.cookies.get(TEAM_TEST_COOKIE)?.value);
 }
 
 export function getClientIp(req: NextRequest): string {

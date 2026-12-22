@@ -1,5 +1,10 @@
+import { cookies } from "next/headers";
 import { dbArtifactsForParent } from "@/lib/db";
-import { verifyOwnerToken } from "@/lib/auth";
+import {
+  TEAM_TEST_COOKIE,
+  isTeamTestCookieValid,
+  verifyOwnerToken,
+} from "@/lib/auth";
 import { getChainUploadLimits } from "@/lib/storageGuard";
 import AddArtifactForm from "./AddArtifactForm";
 
@@ -33,7 +38,11 @@ export default function AddArtifactPage({
     );
   }
 
-  const { isPaid, maxFileBytes, maxFiles } = getChainUploadLimits(auth.record);
+  const isTeamTest =
+    isTeamTestCookieValid(cookies().get(TEAM_TEST_COOKIE)?.value) ||
+    (auth.record as any).stripe_payment_intent === "team_test";
+
+  const { isPaid, maxFileBytes, maxFiles } = getChainUploadLimits(auth.record, isTeamTest);
   const existingCount = dbArtifactsForParent(id).length;
   const maxFileMb = Math.round(maxFileBytes / (1024 * 1024));
 
@@ -61,6 +70,7 @@ export default function AddArtifactPage({
         maxFiles={maxFiles}
         existingCount={existingCount}
         isPaid={isPaid}
+        isTeamTest={isTeamTest}
       />
 
       <p className="small" style={{ marginTop: 14 }}>

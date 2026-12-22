@@ -10,7 +10,7 @@ import {
   dbSetChainPdfKey
 } from "@/lib/db";
 import { config } from "@/lib/config";
-import { verifyOwnerToken } from "@/lib/auth";
+import { isTeamTestAuthorized, verifyOwnerToken } from "@/lib/auth";
 import { checkDiskForUpload, getChainUploadLimits } from "@/lib/storageGuard";
 import { writeChainPdf } from "@/lib/chainPdf";
 import { buildArtifactCertificatePdf } from "@/lib/pdf";
@@ -52,22 +52,25 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Parent not valid" }, { status: 400 });
       }
 
-      const { isPaid, maxFileBytes, maxFiles } = getChainUploadLimits(parent);
+      const isTeamTest = isTeamTestAuthorized(req);
+      const { isPaid, maxFileBytes, maxFiles } = getChainUploadLimits(parent, isTeamTest);
       const maxFileMb = Math.round(maxFileBytes / (1024 * 1024));
       const diskCheck = checkDiskForUpload(isPaid);
       if (!diskCheck.ok) {
         return NextResponse.json({ error: diskCheck.error }, { status: diskCheck.status });
       }
-      const existingCount = dbArtifactsForParent(parentId).length;
-      if (existingCount >= maxFiles) {
-        return NextResponse.json(
-          {
-            error: isPaid
-              ? `Chain file limit reached (${maxFiles} files per chain). Contact team.proofofthought@gmail.com for expanded custody.`
-              : `Early Access limit reached (${maxFiles} files per chain). Upgrade to a paid tier or contact us for expanded custody.`,
-          },
-          { status: 403 }
-        );
+      if (maxFiles !== null) {
+        const existingCount = dbArtifactsForParent(parentId).length;
+        if (existingCount >= maxFiles) {
+          return NextResponse.json(
+            {
+              error: isPaid
+                ? `Chain file limit reached (${maxFiles} files per chain). Contact team.proofofthought@gmail.com for expanded custody.`
+                : `Early Access limit reached (${maxFiles} files per chain). Upgrade to a paid tier or contact us for expanded custody.`,
+            },
+            { status: 403 }
+          );
+        }
       }
 
       if (Number.isFinite(fileSize) && fileSize > maxFileBytes) {
@@ -203,22 +206,25 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "parent not issued" }, { status: 400 });
   }
 
-  const { isPaid, maxFileBytes, maxFiles } = getChainUploadLimits(parent);
+  const isTeamTest = isTeamTestAuthorized(req);
+  const { isPaid, maxFileBytes, maxFiles } = getChainUploadLimits(parent, isTeamTest);
   const maxFileMb = Math.round(maxFileBytes / (1024 * 1024));
   const diskCheck = checkDiskForUpload(isPaid);
   if (!diskCheck.ok) {
     return NextResponse.json({ error: diskCheck.error }, { status: diskCheck.status });
   }
-  const existingCount = dbArtifactsForParent(parentId).length;
-  if (existingCount >= maxFiles) {
-    return NextResponse.json(
-      {
-        error: isPaid
-          ? `Chain file limit reached (${maxFiles} files per chain). Contact team.proofofthought@gmail.com for expanded custody.`
-          : `Early Access limit reached (${maxFiles} files per chain). Upgrade to a paid tier or contact us for expanded custody.`,
-      },
-      { status: 403 }
-    );
+  if (maxFiles !== null) {
+    const existingCount = dbArtifactsForParent(parentId).length;
+    if (existingCount >= maxFiles) {
+      return NextResponse.json(
+        {
+          error: isPaid
+            ? `Chain file limit reached (${maxFiles} files per chain). Contact team.proofofthought@gmail.com for expanded custody.`
+            : `Early Access limit reached (${maxFiles} files per chain). Upgrade to a paid tier or contact us for expanded custody.`,
+        },
+        { status: 403 }
+      );
+    }
   }
 
   if (file.size > maxFileBytes) {

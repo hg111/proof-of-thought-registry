@@ -12,14 +12,16 @@ export default function AddArtifactForm({
     maxFiles = 5,
     existingCount = 0,
     isPaid = false,
+    isTeamTest = false,
 }: {
     parentId: string;
     t: string;
     theme?: "light" | "dark";
     maxFileMb?: number;
-    maxFiles?: number;
+    maxFiles?: number | null;
     existingCount?: number;
     isPaid?: boolean;
+    isTeamTest?: boolean;
 }) {
     const [file, setFile] = useState<File | null>(null);
     const [preview, setPreview] = useState<string | null>(null);
@@ -28,7 +30,7 @@ export default function AddArtifactForm({
     const [oversized, setOversized] = useState(false);
 
     const maxFileBytes = maxFileMb * 1024 * 1024;
-    const limitReached = existingCount >= maxFiles;
+    const limitReached = maxFiles !== null && existingCount >= maxFiles;
 
     // Upload State
     const [uploadProgress, setUploadProgress] = useState(0);
@@ -168,28 +170,45 @@ export default function AddArtifactForm({
                 />
             )}
 
-            <div
-                style={{
-                    marginBottom: 16,
-                    padding: "12px 14px",
-                    borderRadius: 6,
-                    border: isDark ? "1px solid rgba(106, 166, 255, 0.3)" : "1px solid #bfdbfe",
-                    background: isDark ? "rgba(106, 166, 255, 0.08)" : "#eff6ff",
-                    fontSize: 13,
-                    lineHeight: 1.5,
-                    color: isDark ? "#e2e8f0" : "#1e3a8a",
-                }}
-            >
-                <strong>{isPaid ? "Custody limit" : "Early Access limit"}:</strong> up to <strong>{maxFileMb} MB</strong> per file · <strong>{existingCount} / {maxFiles}</strong> files used on this chain.
-                {!isPaid && (
-                    <span style={{ display: "block", marginTop: 4, fontSize: 12, opacity: 0.85 }}>
-                        Need larger files or more pages?{" "}
-                        <a href="/contact" style={{ color: isDark ? "#60a5fa" : "#2563eb", textDecoration: "underline" }}>
-                            Contact us for paid custody →
-                        </a>
-                    </span>
-                )}
-            </div>
+            {isTeamTest ? (
+                <div
+                    style={{
+                        marginBottom: 16,
+                        padding: "12px 14px",
+                        borderRadius: 6,
+                        border: "1px solid rgba(245, 158, 11, 0.55)",
+                        background: isDark ? "rgba(245, 158, 11, 0.15)" : "rgba(245, 158, 11, 0.12)",
+                        fontSize: 13,
+                        lineHeight: 1.5,
+                        color: isDark ? "#fde68a" : "#92400e",
+                    }}
+                >
+                    <strong>Team Test Mode:</strong> unlimited files per chain (up to <strong>{maxFileMb} MB</strong>/file · <strong>{existingCount}</strong> uploaded on this chain).
+                </div>
+            ) : (
+                <div
+                    style={{
+                        marginBottom: 16,
+                        padding: "12px 14px",
+                        borderRadius: 6,
+                        border: isDark ? "1px solid rgba(106, 166, 255, 0.3)" : "1px solid #bfdbfe",
+                        background: isDark ? "rgba(106, 166, 255, 0.08)" : "#eff6ff",
+                        fontSize: 13,
+                        lineHeight: 1.5,
+                        color: isDark ? "#e2e8f0" : "#1e3a8a",
+                    }}
+                >
+                    <strong>{isPaid ? "Custody limit" : "Early Access limit"}:</strong> up to <strong>{maxFileMb} MB</strong> per file · <strong>{existingCount} / {maxFiles}</strong> files used on this chain.
+                    {!isPaid && (
+                        <span style={{ display: "block", marginTop: 4, fontSize: 12, opacity: 0.85 }}>
+                            Need larger files or more pages?{" "}
+                            <a href="/contact" style={{ color: isDark ? "#60a5fa" : "#2563eb", textDecoration: "underline" }}>
+                                Contact us for paid custody →
+                            </a>
+                        </span>
+                    )}
+                </div>
+            )}
 
             {limitReached && (
                 <div style={{ padding: 12, background: "#fef3c7", color: "#92400e", marginBottom: 16, fontSize: 13, borderRadius: 6 }}>
