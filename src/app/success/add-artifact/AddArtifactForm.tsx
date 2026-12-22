@@ -38,6 +38,7 @@ export default function AddArtifactForm({
     const [redirectUrl, setRedirectUrl] = useState<string | null>(null);
 
     const formRef = useRef<HTMLFormElement>(null);
+    const xhrRef = useRef<XMLHttpRequest | null>(null);
     const router = useRouter();
 
     const isDark = theme === "dark";
@@ -85,66 +86,98 @@ export default function AddArtifactForm({
         performUpload(file);
     };
 
-    const performUpload = (fileToUpload: File) => {
-        const formData = new FormData(formRef.current!);
-        const caption = formData.get("thoughtCaption") as string;
-
-        const xhr = new XMLHttpRequest();
-        xhr.open("POST", "/api/artifacts", true);
-
-        // Headers for Streaming / Raw Upload
-        xhr.setRequestHeader("x-upload-mode", "raw");
-        xhr.setRequestHeader("x-parent-id", parentId);
-        xhr.setRequestHeader("x-token", t);
-        xhr.setRequestHeader("x-filename", fileToUpload.name);
-        xhr.setRequestHeader("x-mimetype", fileToUpload.type || "application/octet-stream");
-        xhr.setRequestHeader("x-size", String(fileToUpload.size));
-
-        if (caption) {
-            xhr.setRequestHeader("x-caption", encodeURIComponent(caption));
+    const handleCancelUpload = () => {
+        if (xhrRef.current) {
+            xhrRef.current.abort();
+            xhrRef.current = null;
         }
+        setSealing(false);
+    };
 
-        // Progress Handler
-        xhr.upload.onprogress = (event) => {
-            if (event.lengthComputable) {
-                const percent = (event.loaded / event.total) * 100;
-                setUploadProgress(percent);
+    const performUpload = (fileToUpload: File) => {
+        try {
+            const formData = new FormData(formRef.current!);
+            const caption = (formData.get("thoughtCaption") as string) || "";
+
+            const xhr = new XMLHttpRequest();
+            xhrRef.current = xhr;
+            xhr.open("POST", "/api/artifacts", true);
+            xhr.timeout = 120_000; // 2-minute safety timeout
+
+            // Headers for Streaming / Raw Upload (ASCII-safe encoding for macOS/Unicode filenames)
+            const safeMime =
+                (fileToUpload.type || "application/octet-stream").replace(/[^\x20-\x7E]/g, "") ||
+                "application/octet-stream";
+            xhr.setRequestHeader("x-upload-mode", "raw");
+            xhr.setRequestHeader("x-parent-id", parentId);
+            xhr.setRequestHeader("x-token", t);
+            xhr.setRequestHeader("x-filename", encodeURIComponent(fileToUpload.name));
+            xhr.setRequestHeader("x-mimetype", safeMime);
+            xhr.setRequestHeader("x-size", String(fileToUpload.size));
+
+            if (caption) {
+                xhr.setRequestHeader("x-caption", encodeURIComponent(caption));
             }
-        };
 
-        xhr.onload = () => {
-            if (xhr.status >= 200 && xhr.status < 300) {
-                try {
-                    const data = JSON.parse(xhr.response);
-                    setUploadComplete(true);
-                    setUploadProgress(100);
-                    if (data.redirect) {
-                        setRedirectUrl(data.redirect);
-                    } else {
-                        // Fallback refresh
-                        setRedirectUrl(null); // Will just refresh
+            // Progress Handler
+            xhr.upload.onprogress = (event) => {
+                if (event.lengthComputable) {
+                    const percent = (event.loaded / event.total) * 100;
+                    setUploadProgress(percent);
+                }
+            };
+
+            xhr.onload = () => {
+                xhrRef.current = null;
+                if (xhr.status >= 200 && xhr.status < 300) {
+                    try {
+                        const data = JSON.parse(xhr.response);
+                        setUploadComplete(true);
+                        setUploadProgress(100);
+                        if (data.redirect) {
+                            setRedirectUrl(data.redirect);
+                        } else {
+                            setRedirectUrl(null);
+                        }
+                    } catch {
+                        setError("Invalid response from server");
+                        setSealing(false);
                     }
-                } catch (e) {
-                    setError("Invalid response from server");
+                } else {
+                    try {
+                        const data = JSON.parse(xhr.response);
+                        setError(data.error || "Upload failed");
+                    } catch {
+                        setError(`Upload failed: ${xhr.status}`);
+                    }
                     setSealing(false);
                 }
-            } else {
-                try {
-                    const data = JSON.parse(xhr.response);
-                    setError(data.error || "Upload failed");
-                } catch {
-                    setError(`Upload failed: ${xhr.status}`);
-                }
+            };
+
+            xhr.onerror = () => {
+                xhrRef.current = null;
+                setError("Network Error during upload");
                 setSealing(false);
-            }
-        };
+            };
 
-        xhr.onerror = () => {
-            setError("Network Error during upload");
+            xhr.ontimeout = () => {
+                xhrRef.current = null;
+                setError("Upload timed out. Please try again.");
+                setSealing(false);
+            };
+
+            xhr.onabort = () => {
+                xhrRef.current = null;
+                setError("Upload canceled.");
+                setSealing(false);
+            };
+
+            xhr.send(fileToUpload);
+        } catch (e: any) {
+            xhrRef.current = null;
+            setError(e?.message || "Upload failed before sending.");
             setSealing(false);
-        };
-
-        xhr.send(fileToUpload);
+        }
     };
 
     const handleAnimationComplete = () => {
@@ -166,6 +199,7 @@ export default function AddArtifactForm({
                     onComplete={handleAnimationComplete}
                     uploadProgress={uploadProgress}
                     uploadComplete={uploadComplete}
+                    onCancel={!uploadComplete ? handleCancelUpload : undefined}
                     theme={theme}
                 />
             )}

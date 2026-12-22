@@ -25,17 +25,45 @@ function sanitizeFilename(raw: string): string {
   return cleaned.length > 0 ? cleaned.slice(0, 120) : "artifact.bin";
 }
 
+function safeDecodeHeader(raw: string | null): string {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+function waitForDrain(stream: fs.WriteStream): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      stream.off("drain", onDrain);
+      stream.off("close", onClose);
+      stream.off("error", onError);
+    };
+    const onDrain = () => { cleanup(); resolve(); };
+    const onClose = () => { cleanup(); resolve(); };
+    const onError = (err: Error) => { cleanup(); reject(err); };
+    stream.once("drain", onDrain);
+    stream.once("close", onClose);
+    stream.once("error", onError);
+  });
+}
+
 export async function POST(req: NextRequest) {
   const uploadMode = req.headers.get("x-upload-mode");
 
   // --- RAW STREAMING MODE (For Large Files) ---
   if (uploadMode === "raw") {
+    let activeStream: fs.WriteStream | null = null;
+    let activeFilePath: string | null = null;
     try {
       const parentId = req.headers.get("x-parent-id");
-      const filename = sanitizeFilename(req.headers.get("x-filename") || "unknown");
+      const filename = sanitizeFilename(safeDecodeHeader(req.headers.get("x-filename")) || "unknown");
       const mimeType = req.headers.get("x-mimetype") || "application/octet-stream";
       const fileSize = parseInt(req.headers.get("x-size") || "0", 10);
-      const thoughtCaption = req.headers.get("x-caption") ? decodeURIComponent(req.headers.get("x-caption")!) : null;
+      const rawCaption = req.headers.get("x-caption");
+      const thoughtCaption = rawCaption ? safeDecodeHeader(rawCaption) : null;
       const t = req.headers.get("x-token") || req.headers.get("x-owner-token") || "";
 
       if (!parentId || !req.body) {
@@ -89,6 +117,8 @@ export async function POST(req: NextRequest) {
       const { full: filePath, key: storageKey } = getArtifactPath(parentId, artifactId, filename);
 
       const fileStream = fs.createWriteStream(filePath);
+      activeStream = fileStream;
+      activeFilePath = filePath;
       const hasher = crypto.createHash("sha256");
       let bytesWritten = 0;
 
@@ -102,6 +132,8 @@ export async function POST(req: NextRequest) {
         if (bytesWritten > maxFileBytes) {
           fileStream.destroy();
           try { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch { }
+          activeStream = null;
+          activeFilePath = null;
           return NextResponse.json(
             {
               error: isPaid
@@ -113,7 +145,7 @@ export async function POST(req: NextRequest) {
         }
         hasher.update(buf);
         if (!fileStream.write(buf)) {
-          await new Promise((resolve) => fileStream.once("drain", resolve));
+          await waitForDrain(fileStream);
         }
       }
       await new Promise<void>((resolve, reject) => {
@@ -121,6 +153,8 @@ export async function POST(req: NextRequest) {
         fileStream.once("error", (err) => reject(err));
         fileStream.end();
       });
+      activeStream = null;
+      activeFilePath = null;
 
       const canonicalHash = hasher.digest("hex");
 
@@ -183,6 +217,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, redirect: `/success?id=${parentId}&t=${t}` });
 
     } catch (e: any) {
+      if (activeStream) {
+        try { activeStream.destroy(); } catch { }
+      }
+      if (activeFilePath) {
+        try { if (fs.existsSync(activeFilePath)) fs.unlinkSync(activeFilePath); } catch { }
+      }
       console.error("Streaming Upload Error:", e);
       return NextResponse.json({ error: e.message }, { status: 500 });
     }

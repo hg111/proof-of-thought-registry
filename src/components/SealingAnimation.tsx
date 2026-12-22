@@ -10,13 +10,15 @@ interface SealingAnimationProps {
     uploadProgress?: number;
     theme?: "light" | "dark";
     uploadComplete?: boolean;
+    onCancel?: () => void;
 }
 
 export default function SealingAnimation({
     onComplete,
     uploadProgress,
     theme = "light",
-    uploadComplete = true // Default to true if not controlled (legacy behavior)
+    uploadComplete = true, // Default to true if not controlled (legacy behavior)
+    onCancel,
 }: SealingAnimationProps) {
     const [phase, setPhase] = useState<"hashing" | "locking" | "stamped">("hashing");
     const [hash, setHash] = useState("");
@@ -96,6 +98,25 @@ export default function SealingAnimation({
                         <div style={{ width: 200, height: 4, background: isDark ? "#24304a" : "#eee", margin: "10px auto", borderRadius: 2 }}>
                             <div style={{ width: `${uploadProgress}%`, height: "100%", background: isDark ? "#6aa6ff" : "#000", transition: "width 0.2s" }} />
                         </div>
+                    )}
+                    {!uploadComplete && onCancel && (
+                        <button
+                            type="button"
+                            onClick={onCancel}
+                            style={{
+                                marginTop: 18,
+                                background: "transparent",
+                                border: isDark ? "1px solid rgba(255,255,255,0.25)" : "1px solid rgba(0,0,0,0.25)",
+                                color: isDark ? "#e9edf7" : "#333",
+                                padding: "6px 14px",
+                                fontSize: 12,
+                                fontFamily: "sans-serif",
+                                cursor: "pointer",
+                                borderRadius: 4,
+                            }}
+                        >
+                            Cancel upload
+                        </button>
                     )}
                 </div>
             )}
