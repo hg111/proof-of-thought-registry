@@ -1,20 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import fs from "fs";
+import path from "path";
 import { newArtifactId, chainHash } from "@/lib/artifacts";
 import {
-  dbGetSubmission,
+  dbArtifactsForParent,
   dbLastArtifactForParent,
   dbInsertArtifact,
   dbSetChainPdfKey
 } from "@/lib/db";
+import { config } from "@/lib/config";
+import { verifyOwnerToken } from "@/lib/auth";
+import { checkDiskForUpload, getChainUploadLimits } from "@/lib/storageGuard";
 import { writeChainPdf } from "@/lib/chainPdf";
 import { buildArtifactCertificatePdf } from "@/lib/pdf";
 import { putArtifactFile, getArtifactPath } from "@/lib/artifactStorage";
 import { Readable } from "stream";
-import { pipeline } from "stream/promises";
 
 export const maxDuration = 300; // 5 minutes for large uploads
+
+function sanitizeFilename(raw: string): string {
+  const base = path.basename(String(raw || "artifact.bin"));
+  const cleaned = base.replace(/[^a-zA-Z0-9._-]/g, "_").replace(/^\.+/, "");
+  return cleaned.length > 0 ? cleaned.slice(0, 120) : "artifact.bin";
+}
 
 export async function POST(req: NextRequest) {
   const uploadMode = req.headers.get("x-upload-mode");
@@ -23,20 +32,53 @@ export async function POST(req: NextRequest) {
   if (uploadMode === "raw") {
     try {
       const parentId = req.headers.get("x-parent-id");
-      const filename = req.headers.get("x-filename") || "unknown";
+      const filename = sanitizeFilename(req.headers.get("x-filename") || "unknown");
       const mimeType = req.headers.get("x-mimetype") || "application/octet-stream";
-      const fileSize = parseInt(req.headers.get("x-size") || "0");
+      const fileSize = parseInt(req.headers.get("x-size") || "0", 10);
       const thoughtCaption = req.headers.get("x-caption") ? decodeURIComponent(req.headers.get("x-caption")!) : null;
-      const t = req.headers.get("x-token") || "";
+      const t = req.headers.get("x-token") || req.headers.get("x-owner-token") || "";
 
       if (!parentId || !req.body) {
         return NextResponse.json({ error: "Missing parentId or body" }, { status: 400 });
       }
 
-      const parent = dbGetSubmission(parentId);
+      const auth = verifyOwnerToken(parentId, t);
+      if (!auth.ok) {
+        return NextResponse.json({ error: auth.error }, { status: auth.status });
+      }
+      const parent = auth.record;
       const isDev = process.env.NODE_ENV === "development";
-      if (!parent || ((parent.status !== "issued" && parent.status !== "paid") && !isDev)) {
+      if ((parent.status !== "issued" && parent.status !== "paid") && !isDev) {
         return NextResponse.json({ error: "Parent not valid" }, { status: 400 });
+      }
+
+      const { isPaid, maxFileBytes, maxFiles } = getChainUploadLimits(parent);
+      const maxFileMb = Math.round(maxFileBytes / (1024 * 1024));
+      const diskCheck = checkDiskForUpload(isPaid);
+      if (!diskCheck.ok) {
+        return NextResponse.json({ error: diskCheck.error }, { status: diskCheck.status });
+      }
+      const existingCount = dbArtifactsForParent(parentId).length;
+      if (existingCount >= maxFiles) {
+        return NextResponse.json(
+          {
+            error: isPaid
+              ? `Chain file limit reached (${maxFiles} files per chain). Contact team.proofofthought@gmail.com for expanded custody.`
+              : `Early Access limit reached (${maxFiles} files per chain). Upgrade to a paid tier or contact us for expanded custody.`,
+          },
+          { status: 403 }
+        );
+      }
+
+      if (Number.isFinite(fileSize) && fileSize > maxFileBytes) {
+        return NextResponse.json(
+          {
+            error: isPaid
+              ? `File exceeds maximum allowed size (${maxFileMb} MB per file).`
+              : `File exceeds the Early Access limit (${maxFileMb} MB per file). Compress the file, or upgrade to a paid tier for up to 15 MB per file.`,
+          },
+          { status: 413 }
+        );
       }
 
       // Prepare Streams
@@ -45,18 +87,37 @@ export async function POST(req: NextRequest) {
 
       const fileStream = fs.createWriteStream(filePath);
       const hasher = crypto.createHash("sha256");
+      let bytesWritten = 0;
 
       // Stream Processing (Low Memory)
       // @ts-ignore - Readable.fromWeb matches NextRequest body types mostly
       const webStream = Readable.fromWeb(req.body as any);
 
       for await (const chunk of webStream) {
-        hasher.update(chunk);
-        if (!fileStream.write(chunk)) {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        bytesWritten += buf.length;
+        if (bytesWritten > maxFileBytes) {
+          fileStream.destroy();
+          try { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch { }
+          return NextResponse.json(
+            {
+              error: isPaid
+                ? `File exceeds maximum allowed size (${maxFileMb} MB per file).`
+                : `File exceeds the Early Access limit (${maxFileMb} MB per file). Compress the file, or upgrade to a paid tier for up to 15 MB per file.`,
+            },
+            { status: 413 }
+          );
+        }
+        hasher.update(buf);
+        if (!fileStream.write(buf)) {
           await new Promise((resolve) => fileStream.once("drain", resolve));
         }
       }
-      fileStream.end();
+      await new Promise<void>((resolve, reject) => {
+        fileStream.once("finish", () => resolve());
+        fileStream.once("error", (err) => reject(err));
+        fileStream.end();
+      });
 
       const canonicalHash = hasher.digest("hex");
 
@@ -65,11 +126,11 @@ export async function POST(req: NextRequest) {
       const prev = last?.chain_hash || parent.content_hash;
       const ch = chainHash(prev, canonicalHash);
 
-      const verifyUrl = `${process.env.APP_BASE_URL}/verify/${parentId}`;
+      const verifyUrl = `${config.appBaseUrl}/verify/${parentId}`;
 
       // Logic: Restore thumbnail for small images (~10MB safety limit)
       let embedBuffer: Buffer | undefined = undefined;
-      if (mimeType.startsWith("image/") && fileSize < 10 * 1024 * 1024) {
+      if (mimeType.startsWith("image/") && bytesWritten < 10 * 1024 * 1024) {
         try {
           embedBuffer = fs.readFileSync(filePath);
         } catch (e) { console.error("Failed to read image for thumb", e); }
@@ -83,7 +144,7 @@ export async function POST(req: NextRequest) {
         registryNo: parent.registry_no ? String(parent.registry_no) : null,
         originalFilename: filename,
         mimeType: mimeType,
-        sizeBytes: fileSize, // trusted from header (or use fs.statSync(filePath).size)
+        sizeBytes: bytesWritten,
         contentHash: canonicalHash,
         chainHash: ch,
         fileBuffer: embedBuffer,
@@ -105,7 +166,7 @@ export async function POST(req: NextRequest) {
         receipt_pdf_key: receiptPath,
         thought_caption: thoughtCaption,
         mime_type: mimeType,
-        size_bytes: fileSize,
+        size_bytes: bytesWritten,
       });
 
       // Update Chain PDF
@@ -127,24 +188,51 @@ export async function POST(req: NextRequest) {
   // --- LEGACY MULTIPART MODE (Small Files) ---
   const form = await req.formData();
   const parentId = String(form.get("parentId") || "");
+  const t = String(form.get("t") || req.headers.get("x-token") || req.headers.get("x-owner-token") || "");
   const file = form.get("file") as File | null;
   if (!parentId || !file) return NextResponse.json({ error: "missing" }, { status: 400 });
 
-  const parent = dbGetSubmission(parentId);
+  const auth = verifyOwnerToken(parentId, t);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  const parent = auth.record;
   const isDev = process.env.NODE_ENV === "development";
-  if (!parent || ((parent.status !== "issued" && parent.status !== "paid") && !isDev)) {
+  if ((parent.status !== "issued" && parent.status !== "paid") && !isDev) {
     console.error(`Artifact Upload Failed: Parent ${parentId}, status=${parent?.status}`);
-    return NextResponse.json({
-      error: "parent not issued",
-      debug: {
-        id: parentId,
-        status: parent?.status || "not_found",
-        exists: !!parent,
-        isDev
-      }
-    }, { status: 400 });
+    return NextResponse.json({ error: "parent not issued" }, { status: 400 });
   }
 
+  const { isPaid, maxFileBytes, maxFiles } = getChainUploadLimits(parent);
+  const maxFileMb = Math.round(maxFileBytes / (1024 * 1024));
+  const diskCheck = checkDiskForUpload(isPaid);
+  if (!diskCheck.ok) {
+    return NextResponse.json({ error: diskCheck.error }, { status: diskCheck.status });
+  }
+  const existingCount = dbArtifactsForParent(parentId).length;
+  if (existingCount >= maxFiles) {
+    return NextResponse.json(
+      {
+        error: isPaid
+          ? `Chain file limit reached (${maxFiles} files per chain). Contact team.proofofthought@gmail.com for expanded custody.`
+          : `Early Access limit reached (${maxFiles} files per chain). Upgrade to a paid tier or contact us for expanded custody.`,
+      },
+      { status: 403 }
+    );
+  }
+
+  if (file.size > maxFileBytes) {
+    return NextResponse.json(
+      {
+        error: isPaid
+          ? `File exceeds maximum allowed size (${maxFileMb} MB per file).`
+          : `File exceeds the Early Access limit (${maxFileMb} MB per file). Compress the file, or upgrade to a paid tier for up to 15 MB per file.`,
+      },
+      { status: 413 }
+    );
+  }
+
+  const safeName = sanitizeFilename(file.name);
   const buf = Buffer.from(await file.arrayBuffer());
 
   // 1. Raw Hash (Universal Evidence)
@@ -160,9 +248,9 @@ export async function POST(req: NextRequest) {
   const ch = chainHash(prev, canonicalHash);
 
   const artifactId = newArtifactId();
-  const origPath = putArtifactFile(parentId, artifactId, file.name, buf);
+  const origPath = putArtifactFile(parentId, artifactId, safeName, buf);
 
-  const verifyUrl = `${process.env.APP_BASE_URL}/verify/${parentId}`;
+  const verifyUrl = `${config.appBaseUrl}/verify/${parentId}`;
 
   // 3. Generate Certificate (Universal)
   // OPTIMIZATION: Do not pass large buffers to PDF generator to save memory
@@ -174,7 +262,7 @@ export async function POST(req: NextRequest) {
     issuedAtUtc: new Date().toISOString(),
     registryNo: parent.registry_no ? String(parent.registry_no) : null,
 
-    originalFilename: file.name,
+    originalFilename: safeName,
     mimeType: file.type || "application/octet-stream",
     sizeBytes: file.size,
     contentHash: canonicalHash,
@@ -191,7 +279,7 @@ export async function POST(req: NextRequest) {
     id: artifactId,
     parent_certificate_id: parentId,
     artifact_type: file.type?.startsWith("image/") ? "image" : "file", // simplifying for now
-    original_filename: file.name,
+    original_filename: safeName,
     canonical_hash: canonicalHash,
     chain_hash: ch,
     issued_at: new Date().toISOString(),
@@ -217,9 +305,8 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const t = String(form.get("t") || "");
   return NextResponse.redirect(
-    `${process.env.APP_BASE_URL}/success?id=${encodeURIComponent(parentId)}&t=${encodeURIComponent(t)}`,
+    `${config.appBaseUrl}/success?id=${encodeURIComponent(parentId)}&t=${encodeURIComponent(t)}`,
     { status: 303 }
   );
 }

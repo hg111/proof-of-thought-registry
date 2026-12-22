@@ -7,16 +7,28 @@ import SealingAnimation from "@/components/SealingAnimation";
 export default function AddArtifactForm({
     parentId,
     t,
-    theme = "light"
+    theme = "light",
+    maxFileMb = 2,
+    maxFiles = 5,
+    existingCount = 0,
+    isPaid = false,
 }: {
     parentId: string;
     t: string;
     theme?: "light" | "dark";
+    maxFileMb?: number;
+    maxFiles?: number;
+    existingCount?: number;
+    isPaid?: boolean;
 }) {
     const [file, setFile] = useState<File | null>(null);
     const [preview, setPreview] = useState<string | null>(null);
     const [sealing, setSealing] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [oversized, setOversized] = useState(false);
+
+    const maxFileBytes = maxFileMb * 1024 * 1024;
+    const limitReached = existingCount >= maxFiles;
 
     // Upload State
     const [uploadProgress, setUploadProgress] = useState(0);
@@ -32,8 +44,19 @@ export default function AddArtifactForm({
         const f = e.target.files?.[0] || null;
         setFile(f);
         setError(null);
+        setOversized(false);
 
         if (f) {
+            if (f.size > maxFileBytes) {
+                setOversized(true);
+                setError(
+                    isPaid
+                        ? `File exceeds maximum allowed size (${maxFileMb} MB per file).`
+                        : `File exceeds the Early Access limit (${maxFileMb} MB per file). Compress the file, or upgrade to a paid tier for up to 15 MB per file.`
+                );
+                setPreview(null);
+                return;
+            }
             if (f.type.startsWith("image/")) {
                 const url = URL.createObjectURL(f);
                 setPreview(url);
@@ -49,7 +72,7 @@ export default function AddArtifactForm({
         e.preventDefault();
         setError(null);
 
-        if (!file) return;
+        if (!file || oversized || limitReached) return;
 
         // Start Sealing Visuals
         setSealing(true);
@@ -145,6 +168,40 @@ export default function AddArtifactForm({
                 />
             )}
 
+            <div
+                style={{
+                    marginBottom: 16,
+                    padding: "12px 14px",
+                    borderRadius: 6,
+                    border: isDark ? "1px solid rgba(106, 166, 255, 0.3)" : "1px solid #bfdbfe",
+                    background: isDark ? "rgba(106, 166, 255, 0.08)" : "#eff6ff",
+                    fontSize: 13,
+                    lineHeight: 1.5,
+                    color: isDark ? "#e2e8f0" : "#1e3a8a",
+                }}
+            >
+                <strong>{isPaid ? "Custody limit" : "Early Access limit"}:</strong> up to <strong>{maxFileMb} MB</strong> per file · <strong>{existingCount} / {maxFiles}</strong> files used on this chain.
+                {!isPaid && (
+                    <span style={{ display: "block", marginTop: 4, fontSize: 12, opacity: 0.85 }}>
+                        Need larger files or more pages?{" "}
+                        <a href="/contact" style={{ color: isDark ? "#60a5fa" : "#2563eb", textDecoration: "underline" }}>
+                            Contact us for paid custody →
+                        </a>
+                    </span>
+                )}
+            </div>
+
+            {limitReached && (
+                <div style={{ padding: 12, background: "#fef3c7", color: "#92400e", marginBottom: 16, fontSize: 13, borderRadius: 6 }}>
+                    {isPaid
+                        ? `You have reached the limit of ${maxFiles} files on this chain. Contact team.proofofthought@gmail.com for expanded custody.`
+                        : `Early Access limit reached (${maxFiles} files per chain). Upgrade to a paid tier or contact us for expanded custody.`}{" "}
+                    <a href="/contact" style={{ color: "#92400e", fontWeight: 600, textDecoration: "underline" }}>
+                        Get more storage →
+                    </a>
+                </div>
+            )}
+
             {error && (
                 <div style={{ padding: 12, background: "#fee2e2", color: "#991b1b", marginBottom: 16, fontSize: 13 }}>
                     Error: {error}
@@ -223,7 +280,7 @@ export default function AddArtifactForm({
 
                 <button
                     type="submit"
-                    disabled={sealing || !file}
+                    disabled={sealing || !file || oversized || limitReached}
                     style={{
                         display: "inline-block",
                         background: isDark ? "#fff" : "#000",
@@ -233,8 +290,8 @@ export default function AddArtifactForm({
                         border: isDark ? "1px solid #fff" : "1px solid #000",
                         fontSize: 14,
                         cursor: "pointer",
-                        opacity: file && !sealing ? 1 : 0.5,
-                        pointerEvents: file && !sealing ? 'auto' : 'none',
+                        opacity: file && !sealing && !oversized && !limitReached ? 1 : 0.5,
+                        pointerEvents: file && !sealing && !oversized && !limitReached ? 'auto' : 'none',
                         transition: 'all 0.2s'
                     }}
                 >

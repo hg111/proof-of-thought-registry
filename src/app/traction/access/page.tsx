@@ -12,6 +12,7 @@ export default function TractionAccessPage() {
     const [enabled, setEnabled] = useState<boolean | null>(null);
     const [record, setRecord] = useState<any>(null);
     const [recordId, setRecordId] = useState<string | null>(null);
+    const [ownerToken, setOwnerToken] = useState<string>('');
     const [tokens, setTokens] = useState<any[]>([]);
     const [showCreate, setShowCreate] = useState(false);
     const [createLabel, setCreateLabel] = useState('');
@@ -33,25 +34,43 @@ export default function TractionAccessPage() {
 
     const fetchAccessData = React.useCallback(() => {
         if (!recordId) return;
-        fetch(`/api/traction/signals?record_id=${recordId}`)
+        const headers: HeadersInit = ownerToken ? { 'x-owner-token': ownerToken } : {};
+        fetch(`/api/traction/signals?record_id=${encodeURIComponent(recordId)}`, { headers })
             .then(res => res.json())
             .then(data => {
                 if (data.tokens) setTokens(data.tokens);
             })
             .catch(err => console.error("Failed to load access data", err));
-    }, [recordId]);
+    }, [recordId, ownerToken]);
 
     useEffect(() => {
         if (typeof window !== 'undefined') {
             const params = new URLSearchParams(window.location.search);
-            setRecordId(params.get('record_id'));
+            const rid = params.get('record_id');
+            const urlToken = params.get('t') || '';
+            setRecordId(rid);
+
+            let map: Record<string, string> = {};
+            try {
+                const raw = localStorage.getItem('pot_my_record_tokens');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') map = parsed;
+                }
+            } catch { }
+            if (rid && urlToken) {
+                map[rid] = urlToken;
+                try { localStorage.setItem('pot_my_record_tokens', JSON.stringify(map)); } catch { }
+            }
+            setOwnerToken(urlToken || (rid ? map[rid] || '' : ''));
         }
     }, []);
 
     useEffect(() => {
         if (!recordId) return;
+        const headers: HeadersInit = ownerToken ? { 'x-owner-token': ownerToken } : {};
         // Fetch Record Details
-        fetch(`/api/traction/record?record_id=${recordId}`)
+        fetch(`/api/traction/record?record_id=${encodeURIComponent(recordId)}`, { headers })
             .then(res => res.json())
             .then(data => {
                 if (data.record) {
@@ -94,7 +113,7 @@ export default function TractionAccessPage() {
         }
 
         return () => clearInterval(pollInterval);
-    }, [recordId, fetchAccessData]);
+    }, [recordId, ownerToken, fetchAccessData]);
 
     useEffect(() => {
         const isEnabled = isTractionUIEnabled();
@@ -120,9 +139,11 @@ export default function TractionAccessPage() {
         setNdaSaving(true);
         try {
             // Save Content
+            const authHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+            if (ownerToken) authHeaders['x-owner-token'] = ownerToken;
             await fetch('/api/traction/update-content', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: authHeaders,
                 body: JSON.stringify({
                     record_id: recordId,
                     pitch_text: pitchText,
@@ -133,7 +154,7 @@ export default function TractionAccessPage() {
             // Save NDA
             await fetch('/api/traction/update-nda', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: authHeaders,
                 body: JSON.stringify({
                     record_id: recordId,
                     enabled: ndaEnabled,
@@ -198,7 +219,7 @@ export default function TractionAccessPage() {
             <div className="traction-wrap">
                 {/* Topbar */}
                 <div className="traction-topbar">
-                    <div className="traction-brand" style={{ cursor: 'pointer' }} onClick={() => router.push(`/traction?record_id=${recordId}`)}>
+                    <div className="traction-brand" style={{ cursor: 'pointer' }} onClick={() => router.push(`/traction?record_id=${encodeURIComponent(recordId || '')}${ownerToken ? `&t=${encodeURIComponent(ownerToken)}` : ''}`)}>
                         <div className="traction-mark" aria-hidden="true"></div>
                         <div>
                             <h1 className="traction-title" style={{ fontSize: '14px', margin: 0 }}>
@@ -211,7 +232,7 @@ export default function TractionAccessPage() {
                         </div>
                     </div>
                     <div className="traction-pillrow">
-                        <button className="traction-btn secondary" onClick={() => router.push(`/traction?record_id=${recordId}`)}>
+                        <button className="traction-btn secondary" onClick={() => router.push(`/traction?record_id=${encodeURIComponent(recordId || '')}${ownerToken ? `&t=${encodeURIComponent(ownerToken)}` : ''}`)}>
                             ← Back to Dashboard
                         </button>
                     </div>
@@ -291,9 +312,11 @@ export default function TractionAccessPage() {
                                             }
                                             setCreateLoading(true);
                                             try {
+                                                const authHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+                                                if (ownerToken) authHeaders['x-owner-token'] = ownerToken;
                                                 const res = await fetch('/api/traction/create-link', {
                                                     method: 'POST',
-                                                    headers: { 'Content-Type': 'application/json' },
+                                                    headers: authHeaders,
                                                     body: JSON.stringify({
                                                         record_id: recordId,
                                                         label: createLabel,

@@ -83,6 +83,33 @@ export default async function VerifyPage({ params }: { params: { id: string } })
         This allows anyone — today or years from now — to independently verify that your idea already existed
         on this exact date.
       </Notice>
+
+      <Divider />
+
+      <div
+        style={{
+          marginTop: 24,
+          padding: "20px 24px",
+          borderRadius: 8,
+          border: "1px solid var(--rule, #e5e7eb)",
+          background: "var(--paper, #f9fafb)",
+          textAlign: "center",
+        }}
+      >
+        <p style={{ margin: "0 0 10px 0", fontWeight: 600 }}>
+          Have an original idea of your own?
+        </p>
+        <a
+          href="/start"
+          style={{
+            color: "var(--accent, #2563eb)",
+            fontWeight: 600,
+            textDecoration: "none",
+          }}
+        >
+          Seal your first thought free ($0 during Early Access) →
+        </a>
+      </div>
     </>
   );
 }

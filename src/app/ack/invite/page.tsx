@@ -26,12 +26,29 @@ export default function AckInvitePage() {
 
     // Dynamic Record Data
     const [recordId, setRecordId] = useState<string | null>(null);
+    const [ownerToken, setOwnerToken] = useState<string>('');
     const [record, setRecord] = useState<any>(null);
 
     useEffect(() => {
         if (typeof window !== 'undefined') {
             const params = new URLSearchParams(window.location.search);
-            setRecordId(params.get('record_id'));
+            const rid = params.get('record_id');
+            const urlToken = params.get('t') || '';
+            setRecordId(rid);
+
+            let map: Record<string, string> = {};
+            try {
+                const raw = localStorage.getItem('pot_my_record_tokens');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') map = parsed;
+                }
+            } catch { }
+            if (rid && urlToken) {
+                map[rid] = urlToken;
+                try { localStorage.setItem('pot_my_record_tokens', JSON.stringify(map)); } catch { }
+            }
+            setOwnerToken(urlToken || (rid ? map[rid] || '' : ''));
 
             // Handle "Grant Access" Action
             if (params.get('action') === 'grant') {
@@ -48,13 +65,14 @@ export default function AckInvitePage() {
     // Fetch Record Details
     useEffect(() => {
         if (!recordId) return;
-        fetch(`/api/traction/record?record_id=${recordId}`)
+        const headers: HeadersInit = ownerToken ? { 'x-owner-token': ownerToken } : {};
+        fetch(`/api/traction/record?record_id=${encodeURIComponent(recordId)}`, { headers })
             .then(res => res.json())
             .then(data => {
                 if (data.record) setRecord(data.record);
             })
             .catch(err => console.error(err));
-    }, [recordId]);
+    }, [recordId, ownerToken]);
 
     // Output State
     const [generated, setGenerated] = useState<{ link: string, text: string, token: string } | null>(null);
@@ -91,9 +109,11 @@ export default function AckInvitePage() {
     const handleGenerate = async () => {
         try {
             // Step 1: Generate Token Only (No Email)
+            const authHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+            if (ownerToken) authHeaders['x-owner-token'] = ownerToken;
             const res = await fetch('/api/traction/invite/create', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: authHeaders,
                 body: JSON.stringify({
                     record_id: recordId,
                     creator_name: "The Creator",
@@ -149,9 +169,11 @@ ${link}`;
         }
         setSendLoading(true);
         try {
+            const authHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+            if (ownerToken) authHeaders['x-owner-token'] = ownerToken;
             const res = await fetch('/api/traction/invite/send', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: authHeaders,
                 body: JSON.stringify({
                     token: generated.token,
                     recipient_email: recEmail.trim(),

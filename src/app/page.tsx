@@ -11,6 +11,18 @@ function LandingPageContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const isLight = searchParams.get("theme") === "light"; // Default to Dark (false) if not specified
+  const [trialStatus, setTrialStatus] = useState({ engravedCap: 100, engravedRemaining: 100 });
+
+  useEffect(() => {
+    fetch("/api/trial-status", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && typeof d.engravedRemaining === "number" && typeof d.engravedCap === "number") {
+          setTrialStatus({ engravedCap: d.engravedCap, engravedRemaining: d.engravedRemaining });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     // Apply theme to document root for globals.css variables
@@ -137,10 +149,20 @@ function LandingPageContent() {
       <div>
         <div className="kicker">Pricing</div>
         <ul className="list">
-          <li><b>$29</b> — Single Certificate</li>
+          <li><b>$0 — Early Access (Genesis &amp; Minted Certificates):</b> Completely free right now — no credit card required, no future charges, and every certificate you seal stays permanent.</li>
+          {trialStatus.engravedRemaining > 0 ? (
+            <li>
+              <b>$0 <span style={{ textDecoration: "line-through", opacity: 0.5, fontWeight: 400 }}>$99</span> — Founding Engraved (First {trialStatus.engravedCap} Free · {trialStatus.engravedRemaining} / {trialStatus.engravedCap} remaining):</b>{" "}
+              Includes high-resolution downloadable Engraved Seal (PNG) and Wave 2 Deal Room access (limit 1 free per user).
+            </li>
+          ) : (
+            <li>
+              <b>$99 — Engraved Instrument:</b> Includes high-resolution downloadable Engraved Seal (PNG), expanded custody (up to 15 MB/file, 25 files/chain), and Wave 2 Deal Room access.
+            </li>
+          )}
         </ul>
         <p className="small">
-          Individual certificates are available today. Institutional, enterprise, and long-horizon custody tiers will be available shortly.
+          Regular pricing ($29 Genesis / $49 Minted / $99 Engraved) applies once Early Access or the first {trialStatus.engravedCap} Founding Engraved spots fill. Any record sealed now stays free and permanently verifiable.
         </p>
       </div>
 
@@ -159,9 +181,9 @@ function LandingPageContent() {
 
       <div className="footer">
         <a href={`/public-ledger${isLight ? '?theme=light' : ''}`}>Public Ledger</a>
-        <span>Verification Portal</span>
-        <span>Terms</span>
-        <span>Privacy</span>
+        <a href={`/verify${isLight ? '?theme=light' : ''}`}>Verification Portal</a>
+        <a href={`/terms${isLight ? '?theme=light' : ''}`}>Terms</a>
+        <a href={`/privacy${isLight ? '?theme=light' : ''}`}>Privacy</a>
         <a href={`/contact${isLight ? '?theme=light' : ''}`}>Contact</a>
       </div>
       <div style={{ textAlign: "center", marginTop: 20, fontSize: 11, color: "var(--muted)" }}>

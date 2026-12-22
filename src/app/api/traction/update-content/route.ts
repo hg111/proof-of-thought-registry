@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbSetTieredContent } from '@/lib/db';
+import { getOwnerToken, verifyOwnerToken } from '@/lib/auth';
 
 export async function POST(req: NextRequest) {
     try {
@@ -10,9 +11,12 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Missing record_id" }, { status: 400 });
         }
 
-        // TODO: In real app, verify session owner owns this record
+        const auth = verifyOwnerToken(record_id, getOwnerToken(req, body));
+        if (!auth.ok) {
+            return NextResponse.json({ error: auth.error }, { status: auth.status });
+        }
 
-        dbSetTieredContent(record_id, pitch_text, summary_text);
+        dbSetTieredContent(auth.record.id, pitch_text, summary_text);
 
         return NextResponse.json({ success: true });
     } catch (e: any) {

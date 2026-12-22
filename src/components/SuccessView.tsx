@@ -5,6 +5,7 @@ import Divider from "@/components/Divider";
 import MonoBlock from "@/components/MonoBlock";
 import Button from "@/components/Button";
 import DownloadButton from "@/components/DownloadButton";
+import { isTractionUIEnabled } from "@/lib/flags";
 import dynamic from "next/dynamic";
 import '@/app/traction/traction.css'; // Import traction styles
 import '@/app/start/start.css'; // Import start styles for toggle button
@@ -84,7 +85,7 @@ export default function SuccessView({ sub, artifacts, t, privateUrl }: SuccessVi
     return (
         <div style={wrapperStyles}>
             <SuccessPageWrapper theme={theme}>
-                <SessionRecorder id={sub.id} />
+                <SessionRecorder id={sub.id} token={t} />
                 {/* Theme Toggle - Absolute Position to avoid layout shift */}
                 <div style={{ position: 'absolute', top: 20, right: 20, zIndex: 10 }}>
                     <button
@@ -192,18 +193,33 @@ export default function SuccessView({ sub, artifacts, t, privateUrl }: SuccessVi
                         </Button>
                     ) : null}
 
-                    <Button
-                        href={`/traction?record_id=${encodeURIComponent(sub.id)}`}
-                        mode={theme}
-                        tooltip={
-                            <>
-                                <strong>Traction Dashboard (Beta).</strong><br />
-                                View signals, acknowledgements, and valuations for this record.
-                            </>
-                        }
-                    >
-                        📊 View Traction
-                    </Button>
+                    {isTractionUIEnabled() ? (
+                        <Button
+                            href={`/traction?record_id=${encodeURIComponent(sub.id)}&t=${encodeURIComponent(t)}`}
+                            mode={theme}
+                            tooltip={
+                                <>
+                                    <strong>Traction Dashboard (Beta).</strong><br />
+                                    View signals, acknowledgements, and valuations for this record.
+                                </>
+                            }
+                        >
+                            📊 View Traction
+                        </Button>
+                    ) : (
+                        <Button
+                            href="/contact"
+                            mode={theme}
+                            tooltip={
+                                <>
+                                    <strong>Coming soon in Wave 2:</strong><br />
+                                    Collect non-disclosing acknowledgements, valuation signals, and manage private access links.
+                                </>
+                            }
+                        >
+                            Traction Signals &amp; Deal Room — Early Access →
+                        </Button>
+                    )}
 
                     {sub.record_class === "ENGRAVED" && sub.seal_object_key ? (
                         <DownloadButton

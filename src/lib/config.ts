@@ -28,7 +28,7 @@ function req(name: string): string {
 export const config = {
   appBaseUrl: opt("APP_BASE_URL", "http://localhost:3333"),
   dataDir: opt("DATA_DIR", path.join(process.cwd(), "data")),
-  maxTextChars: optInt("MAX_TEXT_CHARS", 250000),
+  maxTextChars: optInt("MAX_TEXT_CHARS", 50000),
   pricingTiersEnabled: (() => {
     // START FIX: Direct access required for Next.js to inline the value on client
     // We check both for backward compatibility (server-side might use non-public var)
@@ -37,6 +37,19 @@ export const config = {
     return val === undefined ? true : val === 'true';
     // END FIX
   })(),
+  freeTrialEnabled: (() => {
+    const val = process.env.NEXT_PUBLIC_FREE_TRIAL_ENABLED ?? process.env.FREE_TRIAL_ENABLED;
+    return val === undefined ? true : val !== "false";
+  })(),
+  freeTrialDailyLimit: optInt("FREE_TRIAL_DAILY_LIMIT", 5),
+  freeEngravedLimit: optInt("FREE_ENGRAVED_LIMIT", 100),
+  freeMaxArtifactBytes: optInt("FREE_MAX_ARTIFACT_BYTES", 2 * 1024 * 1024),
+  paidMaxArtifactBytes: optInt("PAID_MAX_ARTIFACT_BYTES", 15 * 1024 * 1024),
+  freeMaxArtifactsPerChain: optInt("FREE_MAX_ARTIFACTS_PER_CHAIN", 5),
+  paidMaxArtifactsPerChain: optInt("PAID_MAX_ARTIFACTS_PER_CHAIN", 25),
+  maxArtifactBytes: optInt("FREE_MAX_ARTIFACT_BYTES", 2 * 1024 * 1024),
+  diskSoftLimitPct: optInt("DISK_SOFT_LIMIT_PCT", 75),
+  diskHardLimitPct: optInt("DISK_HARD_LIMIT_PCT", 90),
 };
 
 /* ---------- Stripe authority config (FAIL FAST - LAZY) ---------- */

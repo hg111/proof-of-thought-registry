@@ -1,6 +1,8 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { dbGetSubmission, dbInsertSignal } from '@/lib/db';
+import { checkRateLimit, getClientIp } from '@/lib/auth';
+import { isProbablyEmail } from '@/lib/safety';
 import nodemailer from 'nodemailer';
 import crypto from 'crypto';
 
@@ -11,6 +13,19 @@ export async function POST(req: NextRequest) {
 
         if (!record_id || !requester_email || !request_type) {
             return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+        }
+
+        const email = String(requester_email).trim();
+        if (!isProbablyEmail(email)) {
+            return NextResponse.json({ error: "Invalid requester_email" }, { status: 400 });
+        }
+
+        const rl = checkRateLimit(`disclosure:${getClientIp(req)}:${record_id}`, 5, 60 * 60 * 1000);
+        if (!rl.allowed) {
+            return NextResponse.json(
+                { error: "Too many disclosure requests. Please try again later." },
+                { status: 429, headers: { "Retry-After": String(rl.retryAfterSec || 60) } }
+            );
         }
 
         // 1. Get Record Owner

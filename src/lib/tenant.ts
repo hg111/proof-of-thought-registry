@@ -2,23 +2,23 @@ export const isWillsTheme = process.env.NEXT_PUBLIC_TENANT?.toLowerCase()?.start
 
 export const TENANT_CONFIG = {
     appName: isWillsTheme ? "WILL-SAFE™" : "PROOF OF THOUGHT™",
-    heroTitle: isWillsTheme ? "Secure your will and legacy in 30 seconds." : "Prove the idea is yours - seal it in 30 seconds.",
+    heroTitle: isWillsTheme ? "Secure your will and legacy in 30 seconds." : "Seal proof of your idea in 30 seconds.",
     heroSubhead: isWillsTheme 
         ? "Create a permanent, cryptographically verifiable, time-stamped record of your estate documents."
-        : "Create a permanent, cryptographically verifiable, time-stamped record showing that you possessed an original idea at a specific moment in time.",
+        : "Create a permanent, cryptographically verifiable, time-stamped record showing that you possessed a specific submission at a specific point in time — without public disclosure.",
     disclaimerSmall: isWillsTheme 
         ? "No lawyers required to cryptographically seal your document." 
-        : "Not a patent filing. No lawyers required.",
+        : "Not a patent filing or legal advice. Seal first. Share smarter.",
     whatItIs: isWillsTheme ? [
         "A formal cryptographic certificate of your estate documents",
         "A private custody vault that preserves your legacy",
         "A time-stamped chain of your will as it evolves",
         "A secure deal room to share access with family or executors"
     ] : [
-        "A formal certificate of conception & possession",
-        "A private custody vault that preserves your sealed ideas ",
+        "A formal cryptographic certificate of existence & possession",
+        "A private custody vault that preserves your sealed ideas",
         "A cryptographic chain records your idea as it evolves over time",
-        "Early traction for original human ideas, helping transform them into tradeable assets"
+        "Early traction signals for original ideas (coming soon)"
     ],
     whatItIsNot: isWillsTheme ? [
         "Not a substitute for formal legal execution in some jurisdictions",
@@ -29,7 +29,8 @@ export const TENANT_CONFIG = {
         "Not a patent filing",
         "Not legal advice",
         "Not a government registry",
-        "Not a disclosure or publication of your idea"
+        "Not a disclosure or publication of your idea",
+        "Not a determination of legal ownership or third-party confidentiality"
     ],
     howItWorks: isWillsTheme ? [
         { title: "Upload your document.", desc: "Paste or upload the text of your will or trust." },
@@ -42,7 +43,7 @@ export const TENANT_CONFIG = {
         { title: "Receive your certificate.", desc: "Download a formal PDF with a public verification link." },
         { title: "Get traction.", desc: "Receive early market validation or valuation signals." }
     ],
-    startTitle: isWillsTheme ? "Create a Cryptographic Will Record" : "Create a Certificate of Conception & Possession",
+    startTitle: isWillsTheme ? "Create a Cryptographic Will Record" : "Create a Cryptographic Certificate of Possession",
     startSection2: isWillsTheme ? "2. The Document" : "2. The Thought",
     startPlaceholder: isWillsTheme ? "Paste or type the contents of your will, trust, or estate document here..." : "Enter your idea, claim, or prose here directly...",
     tierDescriptions: {
@@ -51,10 +52,10 @@ export const TENANT_CONFIG = {
             : "Create a permanent, cryptographically verifiable, time-stamped record showing that you possessed an original idea at a specific moment in time.",
         minted: isWillsTheme
             ? "Everything in Genesis, plus Traction Dashboard. Track verification signals and chain-of-custody analytics for your estate."
-            : "Everything in Genesis, plus Traction Dashboard. Track verification signals, valuation interest, and chain-of-custody analytics.",
+            : "Everything in Genesis, plus an embedded Minted evidentiary seal on your certificate and included access to the Traction Dashboard when Wave 2 launches.",
         engraved: isWillsTheme
             ? "Everything in Minted, plus Deal Room. Securely give executors access via clicking a private link, and attach Clickwrap NDAs."
-            : "Everything in Minted, plus Deal Room. Clickwrap NDA, Disclosure Management, Public Proof, and Engraved Seal."
+            : "Everything in Minted, plus high-resolution downloadable Engraved Seal (PNG) and included access to Deal Room when Wave 2 launches. (Paid $99 orders also unlock 15 MB/file, 25 files/chain custody.)"
     },
     recordType: isWillsTheme ? "Estate Record" : "Genesis Record",
     whitepaperLinkText: isWillsTheme ? "" : "Read the Founding White Paper \u2192",

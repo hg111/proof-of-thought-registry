@@ -404,6 +404,105 @@ export function dbMarkPaidBySession(
   ).run(paymentIntent, recordClass, stripeSessionId);
 }
 
+export function dbMarkTrialPaid(
+  id: string,
+  recordClass: RecordClass,
+  isTeamTest: boolean = false
+) {
+  const intent = isTeamTest ? "team_test" : "free_trial";
+  getDb().prepare(
+    `UPDATE submissions
+       SET status = 'paid',
+    amount_cents = 0,
+    record_class = ?,
+    stripe_payment_intent = ?
+      WHERE id = ? AND status = 'draft'`
+  ).run(recordClass, intent, id);
+}
+
+export function dbCountFreeEngravedIssued(): number {
+  const row = getDb().prepare(
+    `SELECT COUNT(*) AS c FROM submissions
+      WHERE record_class = 'ENGRAVED'
+        AND stripe_payment_intent = 'free_trial'
+        AND status IN ('paid', 'issued')`
+  ).get() as { c: number } | undefined;
+  return Number(row?.c || 0);
+}
+
+export function dbGetAdminStats() {
+  const db = getDb();
+  const freeEngravedClaimed = dbCountFreeEngravedIssued();
+
+  const teamTestCount = Number(
+    (db.prepare(
+      `SELECT COUNT(*) AS c FROM submissions
+        WHERE stripe_payment_intent = 'team_test'
+          AND status IN ('paid', 'issued')`
+    ).get() as { c: number } | undefined)?.c || 0
+  );
+
+  const totalIssued = Number(
+    (db.prepare(
+      `SELECT COUNT(*) AS c FROM submissions WHERE status = 'issued'`
+    ).get() as { c: number } | undefined)?.c || 0
+  );
+
+  const classRows = db.prepare(
+    `SELECT record_class, COUNT(*) AS c FROM submissions
+      WHERE status IN ('paid', 'issued')
+        AND COALESCE(stripe_payment_intent, '') != 'team_test'
+      GROUP BY record_class`
+  ).all() as Array<{ record_class: string; c: number }>;
+
+  const byClass = { GENESIS: 0, MINTED: 0, ENGRAVED: 0 };
+  for (const r of classRows) {
+    const key = String(r.record_class || "").toUpperCase();
+    if (key === "GENESIS" || key === "MINTED" || key === "ENGRAVED") {
+      byClass[key] = Number(r.c || 0);
+    }
+  }
+
+  const paidCount = Number(
+    (db.prepare(
+      `SELECT COUNT(*) AS c FROM submissions
+        WHERE amount_cents > 0 AND status IN ('paid', 'issued')`
+    ).get() as { c: number } | undefined)?.c || 0
+  );
+
+  const freeTrialCount = Number(
+    (db.prepare(
+      `SELECT COUNT(*) AS c FROM submissions
+        WHERE stripe_payment_intent = 'free_trial' AND status IN ('paid', 'issued')`
+    ).get() as { c: number } | undefined)?.c || 0
+  );
+
+  const cutoffIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const last24hIssued = Number(
+    (db.prepare(
+      `SELECT COUNT(*) AS c FROM submissions
+        WHERE status IN ('paid', 'issued')
+          AND COALESCE(stripe_payment_intent, '') != 'team_test'
+          AND created_at >= ?`
+    ).get(cutoffIso) as { c: number } | undefined)?.c || 0
+  );
+
+  const totalArtifacts = Number(
+    (db.prepare(`SELECT COUNT(*) AS c FROM artifacts`).get() as { c: number } | undefined)?.c || 0
+  );
+
+  return {
+    freeEngravedClaimed,
+    teamTestCount,
+    totalIssued,
+    byClass,
+    paidCount,
+    freeTrialCount,
+    last24hIssued,
+    totalArtifacts,
+  };
+}
+
 export function dbMarkIssued(
   id: string,
   issuedAtUtc: string,

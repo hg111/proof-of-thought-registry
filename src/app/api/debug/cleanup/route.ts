@@ -1,11 +1,16 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import { config } from "@/lib/config";
+import { isAdminAuthorized } from "@/lib/auth";
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+    if (!isAdminAuthorized(req)) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     try {
         const tmpDir = path.join(config.dataDir, "tmp");
         if (!fs.existsSync(tmpDir)) {

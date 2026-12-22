@@ -1,4 +1,3 @@
 export const isTractionUIEnabled = (): boolean => {
-    // Hardcoded for production release
-    return true;
+  return process.env.NEXT_PUBLIC_ENABLE_TRACTION_UI === "true";
 };

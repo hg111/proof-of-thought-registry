@@ -3,11 +3,10 @@
 import { useEffect } from "react";
 
 /**
- * Saves the given record ID to localStorage list 'pot_my_records'.
- * This allows the client to "remember" which records it owns/created
- * without requiring a full user account system.
+ * Saves the given record ID (and optional owner token) to localStorage
+ * so the client can remember records it owns without requiring user accounts.
  */
-export default function SessionRecorder({ id }: { id: string }) {
+export default function SessionRecorder({ id, token }: { id: string; token?: string }) {
     useEffect(() => {
         if (!id) return;
         try {
@@ -15,19 +14,29 @@ export default function SessionRecorder({ id }: { id: string }) {
             const existing = localStorage.getItem(key);
             let list: string[] = [];
             if (existing) {
-                list = JSON.parse(existing);
+                const parsed = JSON.parse(existing);
+                if (Array.isArray(parsed)) list = parsed;
             }
-
-            // Add if not exists
             if (!list.includes(id)) {
                 list.push(id);
                 localStorage.setItem(key, JSON.stringify(list));
-                console.log("Record added to session:", id);
+            }
+
+            if (token) {
+                const tokenKey = "pot_my_record_tokens";
+                const rawMap = localStorage.getItem(tokenKey);
+                let map: Record<string, string> = {};
+                if (rawMap) {
+                    const parsed = JSON.parse(rawMap);
+                    if (parsed && typeof parsed === "object") map = parsed;
+                }
+                map[id] = token;
+                localStorage.setItem(tokenKey, JSON.stringify(map));
             }
         } catch (e) {
             console.error("Failed to save session record", e);
         }
-    }, [id]);
+    }, [id, token]);
 
-    return null; // Invisible component
+    return null;
 }

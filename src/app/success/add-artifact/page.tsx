@@ -1,5 +1,6 @@
-import Button from "@/components/Button";
-import Divider from "@/components/Divider";
+import { dbArtifactsForParent } from "@/lib/db";
+import { verifyOwnerToken } from "@/lib/auth";
+import { getChainUploadLimits } from "@/lib/storageGuard";
 import AddArtifactForm from "./AddArtifactForm";
 
 export const dynamic = "force-dynamic";
@@ -22,10 +23,24 @@ export default function AddArtifactPage({
     );
   }
 
+  const auth = verifyOwnerToken(id, t);
+  if (!auth.ok) {
+    return (
+      <>
+        <h1 className="h1">Access denied</h1>
+        <p className="subhead">Invalid certificate ID or control token.</p>
+      </>
+    );
+  }
+
+  const { isPaid, maxFileBytes, maxFiles } = getChainUploadLimits(auth.record);
+  const existingCount = dbArtifactsForParent(id).length;
+  const maxFileMb = Math.round(maxFileBytes / (1024 * 1024));
+
   const isDark = theme === 'dark';
   const pageStyle = isDark ? {
     color: '#e2e8f0',
-    background: 'transparent' // Main background handled by globals or wrapper if present, but here we can force text color
+    background: 'transparent'
   } : {};
 
   return (
@@ -38,7 +53,15 @@ export default function AddArtifactPage({
 
       <div style={{ height: 1, background: isDark ? 'rgba(255,255,255,0.1)' : '#eee', margin: '24px 0' }}></div>
 
-      <AddArtifactForm parentId={id} t={t} theme={theme === 'dark' ? 'dark' : 'light'} />
+      <AddArtifactForm
+        parentId={id}
+        t={t}
+        theme={isDark ? 'dark' : 'light'}
+        maxFileMb={maxFileMb}
+        maxFiles={maxFiles}
+        existingCount={existingCount}
+        isPaid={isPaid}
+      />
 
       <p className="small" style={{ marginTop: 14 }}>
         <a href={`/success?id=${encodeURIComponent(id)}&t=${encodeURIComponent(t)}`} style={{ color: isDark ? '#60a5fa' : undefined }}>← Back to certificate</a>

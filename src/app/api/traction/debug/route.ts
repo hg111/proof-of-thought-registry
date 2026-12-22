@@ -1,12 +1,16 @@
-
 import { NextRequest, NextResponse } from 'next/server';
 import { config } from '@/lib/config';
 import { dbGetSubmission, dbGetSignalsForRecord } from '@/lib/db';
+import { isAdminAuthorized } from '@/lib/auth';
 import path from 'path';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
+    if (!isAdminAuthorized(req)) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const { searchParams } = new URL(req.url);
     const record_id = searchParams.get('record_id');
 

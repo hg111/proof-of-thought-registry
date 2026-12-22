@@ -1,12 +1,14 @@
-
 import { NextRequest, NextResponse } from 'next/server';
-import { dbGetSignalsForRecord } from '@/lib/db';
 import Database from "better-sqlite3";
 import { config } from "@/lib/config";
+import { isAdminAuthorized } from "@/lib/auth";
 import path from "path";
 
-// Quick hack reset for MVP demo purposes
 export async function DELETE(req: NextRequest) {
+    if (!isAdminAuthorized(req)) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const { searchParams } = new URL(req.url);
     const record_id = searchParams.get('record_id');
 
@@ -18,11 +20,8 @@ export async function DELETE(req: NextRequest) {
         const dbPath = path.join(config.dataDir, "registry.sqlite");
         const db = new Database(dbPath);
         db.prepare("DELETE FROM traction_signals WHERE record_id = ?").run(record_id);
-        // Also reset invites if needed, but for now just signals
-        // db.prepare("DELETE FROM traction_invites WHERE record_id = ?").run(record_id);
-
         return NextResponse.json({ success: true });
-    } catch (e) {
+    } catch {
         return NextResponse.json({ error: "Failed to reset" }, { status: 500 });
     }
 }

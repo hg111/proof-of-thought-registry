@@ -21,6 +21,8 @@ export default function TractionReceiptPage() {
 
     const [record, setRecord] = useState<any>(null);
     const [recordId, setRecordId] = useState<string | null>(null);
+    const [ownerToken, setOwnerToken] = useState<string>('');
+    const [recordTokens, setRecordTokens] = useState<Record<string, string>>({});
 
     // Tier Gating State
     const [currentTier, setCurrentTier] = useState<PricingTier>(PricingTier.GENESIS);
@@ -37,19 +39,39 @@ export default function TractionReceiptPage() {
     // Fetch Signals & Logs (Polling)
     const fetchSignals = React.useCallback(() => {
         if (!recordId) return;
-        fetch(`/api/traction/signals?record_id=${recordId}`)
+        const headers: HeadersInit = ownerToken ? { 'x-owner-token': ownerToken } : {};
+        fetch(`/api/traction/signals?record_id=${encodeURIComponent(recordId)}`, { headers })
             .then(res => res.json())
             .then(data => {
                 if (data.signals) setSignals(data.signals);
                 if (data.logs) setLogs(data.logs);
             })
             .catch(err => console.error("Failed to load signals", err));
-    }, [recordId]);
+    }, [recordId, ownerToken]);
 
     useEffect(() => {
         if (typeof window !== 'undefined') {
             const params = new URLSearchParams(window.location.search);
-            setRecordId(params.get('record_id'));
+            const rid = params.get('record_id');
+            const urlToken = params.get('t') || '';
+            setRecordId(rid);
+
+            let map: Record<string, string> = {};
+            try {
+                const raw = localStorage.getItem('pot_my_record_tokens');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') map = parsed;
+                }
+            } catch (e) {
+                console.error("Failed to read local record tokens", e);
+            }
+            if (rid && urlToken) {
+                map[rid] = urlToken;
+                try { localStorage.setItem('pot_my_record_tokens', JSON.stringify(map)); } catch { }
+            }
+            setRecordTokens(map);
+            setOwnerToken(urlToken || (rid ? map[rid] || '' : ''));
         }
     }, []);
 
@@ -59,22 +81,18 @@ export default function TractionReceiptPage() {
 
     useEffect(() => {
         if (!recordId) {
-            // Load list if no ID
-            // Check localStorage for "my records"
-            let url = '/api/traction/list';
-            try {
-                const stored = localStorage.getItem('pot_my_records');
-                if (stored) {
-                    const ids = JSON.parse(stored);
-                    if (Array.isArray(ids) && ids.length > 0) {
-                        url += `?ids=${ids.join(',')}`;
-                    }
-                }
-            } catch (e) {
-                console.error("Failed to read local records", e);
+            // Load list strictly for records whose owner tokens are stored locally
+            const entries = Object.entries(recordTokens).map(([id, t]) => ({ id, t }));
+            if (entries.length === 0) {
+                setRecentRecords([]);
+                return;
             }
 
-            fetch(url)
+            fetch('/api/traction/list', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ entries }),
+            })
                 .then(res => res.json())
                 .then(data => {
                     if (data.records) setRecentRecords(data.records);
@@ -83,8 +101,9 @@ export default function TractionReceiptPage() {
             return;
         }
 
+        const headers: HeadersInit = ownerToken ? { 'x-owner-token': ownerToken } : {};
         // Fetch Record Details
-        fetch(`/api/traction/record?record_id=${recordId}`)
+        fetch(`/api/traction/record?record_id=${encodeURIComponent(recordId)}`, { headers })
             .then(res => res.json())
             .then(data => {
                 if (data.record) {
@@ -108,7 +127,7 @@ export default function TractionReceiptPage() {
         fetchSignals();
         const interval = setInterval(fetchSignals, 5000); // Polling logs every 5s
         return () => clearInterval(interval);
-    }, [recordId, fetchSignals]);
+    }, [recordId, ownerToken, recordTokens, fetchSignals]);
 
 
     useEffect(() => {
@@ -402,7 +421,11 @@ export default function TractionReceiptPage() {
 
                             <div style={{ marginTop: '20px', display: 'grid', gap: '10px' }}>
                                 {recentRecords.map(r => (
-                                    <div key={r.id} onClick={() => window.location.href = `/traction?record_id=${r.id}`} style={{
+                                    <div key={r.id} onClick={() => {
+                                        const tok = recordTokens[r.id] || '';
+                                        const qs = tok ? `&t=${encodeURIComponent(tok)}` : '';
+                                        window.location.href = `/traction?record_id=${encodeURIComponent(r.id)}${qs}`;
+                                    }} style={{
                                         padding: '16px',
                                         borderRadius: '8px',
                                         background: 'rgba(255,255,255,0.04)',
@@ -448,8 +471,8 @@ export default function TractionReceiptPage() {
 
                                     {!readOnly && (
                                         <div className="traction-ctaRow">
-                                            <button className="traction-btn primary" onClick={() => router.push(`/ack/invite?record_id=${recordId}`)}>Request acknowledgement</button>
-                                            <button className="traction-btn" onClick={() => window.open(`/api/download/${recordId}?t=${record?.access_token}`, '_blank')}>Export proof bundle</button>
+                                            <button className="traction-btn primary" onClick={() => router.push(`/ack/invite?record_id=${encodeURIComponent(recordId)}${ownerToken ? `&t=${encodeURIComponent(ownerToken)}` : ''}`)}>Request acknowledgement</button>
+                                            <button className="traction-btn" onClick={() => window.open(`/api/download/${encodeURIComponent(recordId)}?t=${encodeURIComponent(ownerToken)}`, '_blank')}>Export proof bundle</button>
                                             <button className="traction-btn ghost" onClick={() => {
                                                 const url = `${window.location.origin}/v/${record?.registry_no ? `R-${String(record.registry_no).padStart(16, '0')}` : ""}?d=1`;
                                                 navigator.clipboard.writeText(url);
@@ -617,7 +640,7 @@ export default function TractionReceiptPage() {
                                                     <button
                                                         className="traction-btn ghost"
                                                         style={{ fontSize: '11px', padding: '4px 8px' }}
-                                                        onClick={() => router.push(`/traction/access?record_id=${recordId}`)}
+                                                        onClick={() => router.push(`/traction/access?record_id=${encodeURIComponent(recordId)}${ownerToken ? `&t=${encodeURIComponent(ownerToken)}` : ''}`)}
                                                     >
                                                         Manage Access
                                                     </button>
@@ -868,7 +891,7 @@ export default function TractionReceiptPage() {
                                         style={{ width: '100%' }}
                                         onClick={() => {
                                             const email = encodeURIComponent(selectedResponse.responder);
-                                            router.push(`/traction/access?record_id=${recordId}&grant_to=${email}`);
+                                            router.push(`/traction/access?record_id=${encodeURIComponent(recordId || '')}&grant_to=${email}${ownerToken ? `&t=${encodeURIComponent(ownerToken)}` : ''}`);
                                         }}
                                     >
                                         Grant Access (Open Deal Room)
