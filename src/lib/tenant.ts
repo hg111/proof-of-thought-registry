@@ -58,6 +58,6 @@ export const TENANT_CONFIG = {
             : "Everything in Minted, plus high-resolution downloadable Engraved Seal (PNG) and included access to Deal Room when Wave 2 launches. (Paid $99 orders also unlock 15 MB/file, 25 files/chain custody.)"
     },
     recordType: isWillsTheme ? "Estate Record" : "Genesis Record",
-    whitepaperLinkText: isWillsTheme ? "" : "Read the Founding White Paper \u2192",
+    whitepaperLinkText: "", // Hidden during Wave 1 launch pending legal/provisional review
     footerTagline: isWillsTheme ? "WILL-SAFE™ \u2022 Cryptographic Custody" : "PROOF OF THOUGHT™ \u2022 Patent Pending",
 };
