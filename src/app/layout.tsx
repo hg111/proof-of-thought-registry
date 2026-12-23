@@ -31,9 +31,10 @@ export const metadata: Metadata = {
     description: OG_DESCRIPTION,
     images: [
       {
-        url: "/assets/og-card.png",
-        width: 1200,
-        height: 630,
+        url: "/assets/og-card-v2.jpg",
+        width: 2400,
+        height: 1260,
+        type: "image/jpeg",
         alt: `${TENANT_CONFIG.appName} — Your raw idea might be worth more than you think.`,
       },
     ],
@@ -42,7 +43,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: OG_TITLE,
     description: OG_DESCRIPTION,
-    images: ["/assets/og-card.png"],
+    images: ["/assets/og-card-v2.jpg"],
   },
 };
 
