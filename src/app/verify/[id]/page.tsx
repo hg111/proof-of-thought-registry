@@ -1,8 +1,10 @@
 import Divider from "@/components/Divider";
 import MonoBlock from "@/components/MonoBlock";
 import Notice from "@/components/Notice";
+import LocalHashVerifier from "@/components/LocalHashVerifier";
 import { dbGetSubmission, formatRegistryNo } from "@/lib/db";
 import { getDailyRootForDate } from "@/lib/dailyRoots";
+import { isHashOnlyText } from "@/lib/hashOnly";
 
 
 export const dynamic = 'force-dynamic';
@@ -21,6 +23,7 @@ export default async function VerifyPage({ params }: { params: { id: string } })
 
   const issuedDate = sub.issued_at?.slice(0, 10); // YYYY-MM-DD
   const root = issuedDate ? await getDailyRootForDate(issuedDate) : null;
+  const isHashOnly = isHashOnlyText(sub.canonical_text);
 
   return (
     <>
@@ -37,7 +40,14 @@ export default async function VerifyPage({ params }: { params: { id: string } })
       <MonoBlock label="Issued at (UTC)" value={sub.issued_at ?? "—"} />
       <MonoBlock label="Hash algorithm" value="SHA-256" />
       <MonoBlock label="Content hash" value={sub.content_hash} />
+      <MonoBlock label="Vault mode" value={isHashOnly ? "Offline Vault (Zero-Upload)" : "Private Online Vault"} />
       <MonoBlock label="Status" value={sub.status} />
+
+      <LocalHashVerifier
+        expectedHash={sub.content_hash}
+        issuedAt={sub.issued_at}
+        isHashOnly={isHashOnly}
+      />
 
       <Divider />
 
@@ -63,7 +73,9 @@ export default async function VerifyPage({ params }: { params: { id: string } })
       )}
 
       <Notice title="Purpose limitation">
-        This record establishes third-party custody and timestamped possession evidence.
+        {isHashOnly
+          ? "This record establishes timestamped hash-verification evidence in Offline Vault (Zero-Upload) mode. No original text or file was uploaded to our servers."
+          : "This record establishes third-party custody and timestamped possession evidence."}
 
         <br /><br />
 

@@ -5,6 +5,7 @@ import fs from "fs";
 import path from "path";
 import fontkit from "@pdf-lib/fontkit";
 import { TENANT_CONFIG } from "./tenant";
+import { isHashOnlyText } from "./hashOnly";
 
 
 const fontRegularBytes = fs.readFileSync(
@@ -325,9 +326,11 @@ export async function buildCertificatePdf(args: {
   // ------------------------------------------------------------
   // Bottom reserve (limitation text only — seal is now top-right)
   // ------------------------------------------------------------
-  const lim =
-    "This certificate establishes third-party custody and timestamped possession evidence. " +
-    "It does not constitute legal advice, patent registration, or governmental filing.";
+  const lim = isHashOnlyText(args.canonicalText)
+    ? "This certificate establishes timestamped hash-verification evidence (Offline Vault / zero-upload mode; no original content was uploaded or stored on our servers). " +
+      "It does not constitute legal advice, patent registration, or governmental filing."
+    : "This certificate establishes third-party custody and timestamped possession evidence. " +
+      "It does not constitute legal advice, patent registration, or governmental filing.";
 
   const limLines = wrapText(lim, LIM_MAX_CHARS);
   const limBlockH = LIM_PAD_TOP + limLines.length * LIM_LINE_H;

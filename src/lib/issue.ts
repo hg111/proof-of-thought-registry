@@ -5,6 +5,7 @@ import { writeCustodyText, writePdf, writeSealPng } from "@/lib/custody";
 import { buildCertificatePdf } from "@/lib/pdf";
 import type { RecordClass } from "@/lib/records";
 import { generateSealPng, toSealDate } from "@/lib/seal";
+import { isHashOnlyText } from "@/lib/hashOnly";
 
 export async function issueSubmission(subId: string, recordClassOverride?: RecordClass) {
   const sub = dbGetSubmission(subId);
@@ -19,8 +20,10 @@ export async function issueSubmission(subId: string, recordClassOverride?: Recor
 
   const incomingRecordClass = recordClassOverride ?? sub.record_class;
 
-  // Preserve canonical custody text
-  writeCustodyText(sub.id, sub.canonical_text);
+  // Preserve canonical custody text (skip for zero-upload Offline Vault records)
+  if (!isHashOnlyText(sub.canonical_text)) {
+    writeCustodyText(sub.id, sub.canonical_text);
+  }
 
   // Issuance metadata
   const issuedAtUtc = toSealDate(new Date().toISOString());

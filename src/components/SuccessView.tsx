@@ -6,6 +6,7 @@ import MonoBlock from "@/components/MonoBlock";
 import Button from "@/components/Button";
 import DownloadButton from "@/components/DownloadButton";
 import { isTractionUIEnabled } from "@/lib/flags";
+import { isHashOnlyText } from "@/lib/hashOnly";
 import dynamic from "next/dynamic";
 import '@/app/traction/traction.css'; // Import traction styles
 import '@/app/start/start.css'; // Import start styles for toggle button
@@ -82,6 +83,8 @@ export default function SuccessView({ sub, artifacts, t, privateUrl }: SuccessVi
     // REMOVED in favor of mode prop
     /* const btnDarkStyle = ... */
 
+    const isHashOnly = isHashOnlyText(sub.canonical_text);
+
     return (
         <div style={wrapperStyles}>
             <SuccessPageWrapper theme={theme}>
@@ -109,12 +112,22 @@ export default function SuccessView({ sub, artifacts, t, privateUrl }: SuccessVi
                 <div className="kicker" style={{ color: theme === 'dark' ? 'var(--muted)' : undefined }}>Issued</div>
                 <h1 className="h1" style={{ color: theme === 'dark' ? 'var(--text)' : undefined }}>Certificate available</h1>
                 <p className="subhead" style={{ color: theme === 'dark' ? 'var(--muted)' : undefined }}>
-                    If payment has completed, your certificate will be issued and preserved in custody. If you refreshed too quickly,
-                    wait a moment and refresh.
+                    {isHashOnly
+                        ? "Your Offline Vault (Zero-Upload) certificate is ready. No original content was uploaded or stored on our servers; keep your exact original file or text offline alongside your PDF and control slip."
+                        : "If payment has completed, your certificate will be issued and preserved in custody. If you refreshed too quickly, wait a moment and refresh."}
                 </p>
 
                 <Divider />
                 <MonoBlock label="Certificate ID" value={sub.id} mode={theme} />
+                <MonoBlock
+                    label="Vault mode"
+                    value={
+                        isHashOnly
+                            ? "Offline Vault (Zero-Upload): original content kept offline by holder"
+                            : "Private Online Vault"
+                    }
+                    mode={theme}
+                />
                 <MonoBlock label="Status" value={sub.status} mode={theme} />
 
                 <Divider />

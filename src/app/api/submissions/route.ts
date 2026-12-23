@@ -9,6 +9,7 @@ import { RecordClass, priceForRecordClass } from "@/lib/records";
 import { config } from "@/lib/config";
 import { checkRateLimit, getClientIp } from "@/lib/auth";
 import { checkDiskForSeal } from "@/lib/storageGuard";
+import { HASH_ONLY_PLACEHOLDER, isValidSha256Hex } from "@/lib/hashOnly";
 
 
 export const runtime = "nodejs";
@@ -41,18 +42,34 @@ export async function POST(req: NextRequest) {
     const holderEmailRaw = safeText(body?.holderEmail ?? "", 160);
     const holderEmail = holderEmailRaw ? (isProbablyEmail(holderEmailRaw) ? holderEmailRaw : null) : null;
 
-    const rawText = String(body?.text ?? "");
-    const canonicalText = canonicalize(rawText);
-    if (!canonicalText.trim().length) {
-      return NextResponse.json({ error: "Submission text is required." }, { status: 400 });
+    const custodyMode = body?.custodyMode === "HASH_ONLY" ? "HASH_ONLY" : "VAULT";
+    let canonicalText: string;
+    let contentHash: string;
+
+    if (custodyMode === "HASH_ONLY") {
+      const clientHash = String(body?.clientHash ?? "").trim().toLowerCase();
+      if (!isValidSha256Hex(clientHash)) {
+        return NextResponse.json(
+          { error: "A valid 64-character SHA-256 hex hash is required for Offline Vault (Zero-Upload) mode." },
+          { status: 400 }
+        );
+      }
+      canonicalText = HASH_ONLY_PLACEHOLDER;
+      contentHash = clientHash;
+    } else {
+      const rawText = String(body?.text ?? "");
+      canonicalText = canonicalize(rawText);
+      if (!canonicalText.trim().length) {
+        return NextResponse.json({ error: "Submission text is required." }, { status: 400 });
+      }
+      if (canonicalText.length > config.maxTextChars) {
+        return NextResponse.json(
+          { error: `Submission exceeds maximum length (${config.maxTextChars} characters).` },
+          { status: 413 }
+        );
+      }
+      contentHash = sha256Hex(canonicalText);
     }
-    if (canonicalText.length > config.maxTextChars) {
-      return NextResponse.json(
-        { error: `Submission exceeds maximum length (${config.maxTextChars} characters).` },
-        { status: 413 }
-      );
-    }
-    const contentHash = sha256Hex(canonicalText);
 
     const id = newCertificateId();
     const token = newAccessToken();
