@@ -3,6 +3,7 @@
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import SealingAnimation from "@/components/SealingAnimation";
+import { isValidSha256Hex, sha256HexFromBuffer } from "@/lib/hashOnly";
 
 export default function AddArtifactForm({
     parentId,
@@ -13,6 +14,7 @@ export default function AddArtifactForm({
     existingCount = 0,
     isPaid = false,
     isTeamTest = false,
+    defaultOffline = false,
 }: {
     parentId: string;
     t: string;
@@ -22,7 +24,11 @@ export default function AddArtifactForm({
     existingCount?: number;
     isPaid?: boolean;
     isTeamTest?: boolean;
+    defaultOffline?: boolean;
 }) {
+    const [offlineMode, setOfflineMode] = useState(defaultOffline);
+    const [clientHash, setClientHash] = useState("");
+    const [hashingBusy, setHashingBusy] = useState(false);
     const [file, setFile] = useState<File | null>(null);
     const [preview, setPreview] = useState<string | null>(null);
     const [sealing, setSealing] = useState(false);
@@ -43,19 +49,67 @@ export default function AddArtifactForm({
 
     const isDark = theme === "dark";
 
+    const handleModeSwitch = (nextOffline: boolean) => {
+        setOfflineMode(nextOffline);
+        setError(null);
+        setOversized(false);
+        if (!file) {
+            setClientHash("");
+            return;
+        }
+        if (nextOffline) {
+            setPreview(null);
+            computeLocalFileHash(file);
+        } else {
+            setClientHash("");
+            if (file.size > maxFileBytes) {
+                setOversized(true);
+                setError(
+                    isPaid
+                        ? `File exceeds maximum allowed size (${maxFileMb} MB per file).`
+                        : `File exceeds the Early Access limit (${maxFileMb} MB per file). Compress the file, or switch to Offline Vault (Zero-Upload) with no file-size limit.`
+                );
+                setPreview(null);
+            } else if (file.type.startsWith("image/")) {
+                setPreview(URL.createObjectURL(file));
+            }
+        }
+    };
+
+    const computeLocalFileHash = async (f: File) => {
+        setHashingBusy(true);
+        setClientHash("");
+        setError(null);
+        try {
+            const buf = await f.arrayBuffer();
+            const digest = await sha256HexFromBuffer(buf);
+            setClientHash(digest);
+        } catch (err: any) {
+            setError(err?.message || "Failed to hash file locally.");
+        } finally {
+            setHashingBusy(false);
+        }
+    };
+
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const f = e.target.files?.[0] || null;
         setFile(f);
         setError(null);
         setOversized(false);
+        setClientHash("");
 
         if (f) {
+            if (offlineMode) {
+                setPreview(null);
+                computeLocalFileHash(f);
+                return;
+            }
             if (f.size > maxFileBytes) {
                 setOversized(true);
                 setError(
                     isPaid
                         ? `File exceeds maximum allowed size (${maxFileMb} MB per file).`
-                        : `File exceeds the Early Access limit (${maxFileMb} MB per file). Compress the file, or upgrade to a paid tier for up to 15 MB per file.`
+                        : `File exceeds the Early Access limit (${maxFileMb} MB per file). Compress the file, or switch to Offline Vault (Zero-Upload) with no file-size limit.`
                 );
                 setPreview(null);
                 return;
@@ -75,7 +129,45 @@ export default function AddArtifactForm({
         e.preventDefault();
         setError(null);
 
-        if (!file || oversized || limitReached) return;
+        if (!file || limitReached) return;
+
+        if (offlineMode) {
+            if (!isValidSha256Hex(clientHash) || hashingBusy) return;
+            setSealing(true);
+            setUploadProgress(50);
+            setUploadComplete(false);
+            try {
+                const formData = new FormData(formRef.current!);
+                const caption = (formData.get("thoughtCaption") as string) || "";
+                const res = await fetch("/api/artifacts", {
+                    method: "POST",
+                    headers: {
+                        "content-type": "application/json",
+                        "x-upload-mode": "hash-only",
+                    },
+                    body: JSON.stringify({
+                        parentId,
+                        token: t,
+                        clientHash,
+                        filename: file.name,
+                        mimeType: file.type || "application/octet-stream",
+                        sizeBytes: file.size,
+                        thoughtCaption: caption,
+                    }),
+                });
+                const json = await res.json();
+                if (!res.ok) throw new Error(json?.error || "Hash-only sealing failed.");
+                setUploadProgress(100);
+                setUploadComplete(true);
+                setRedirectUrl(json.redirect || `/success?id=${parentId}&t=${t}`);
+            } catch (err: any) {
+                setError(err?.message || "Hash-only sealing failed.");
+                setSealing(false);
+            }
+            return;
+        }
+
+        if (oversized) return;
 
         // Start Sealing Visuals
         setSealing(true);
@@ -261,12 +353,66 @@ export default function AddArtifactForm({
                 </div>
             )}
 
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 18 }}>
+                <button
+                    type="button"
+                    onClick={() => handleModeSwitch(false)}
+                    style={{
+                        padding: "8px 14px",
+                        fontSize: 13,
+                        fontWeight: 600,
+                        borderRadius: 6,
+                        border: !offlineMode ? "1px solid #2563eb" : isDark ? "1px solid rgba(255,255,255,0.2)" : "1px solid #cbd5e1",
+                        background: !offlineMode ? "rgba(37, 99, 235, 0.14)" : "transparent",
+                        color: !offlineMode ? (isDark ? "#93c5fd" : "#1d4ed8") : (isDark ? "#cbd5e1" : "#334155"),
+                        cursor: "pointer",
+                    }}
+                >
+                    Private Online Vault
+                </button>
+                <button
+                    type="button"
+                    onClick={() => handleModeSwitch(true)}
+                    style={{
+                        padding: "8px 14px",
+                        fontSize: 13,
+                        fontWeight: 600,
+                        borderRadius: 6,
+                        border: offlineMode ? "1px solid #10b981" : isDark ? "1px solid rgba(255,255,255,0.2)" : "1px solid #cbd5e1",
+                        background: offlineMode ? "rgba(16, 185, 129, 0.14)" : "transparent",
+                        color: offlineMode ? (isDark ? "#6ee7b7" : "#047857") : (isDark ? "#cbd5e1" : "#334155"),
+                        cursor: "pointer",
+                    }}
+                >
+                    Offline Vault (Zero-Upload)
+                </button>
+            </div>
+
+            {offlineMode && (
+                <div
+                    style={{
+                        marginBottom: 16,
+                        padding: "12px 14px",
+                        borderRadius: 8,
+                        border: "1px solid rgba(16, 185, 129, 0.45)",
+                        background: isDark ? "rgba(16, 185, 129, 0.10)" : "rgba(16, 185, 129, 0.08)",
+                        fontSize: 12.5,
+                        lineHeight: 1.5,
+                        color: isDark ? "#a7f3d0" : "#065f46",
+                    }}
+                >
+                    <strong>Offline Vault (Zero-Upload):</strong> Your browser computes the SHA-256 fingerprint locally. Any file size or format works, and zero bytes of your file are uploaded. Keep an unmodified copy offline to verify later.
+                </div>
+            )}
+
             <form
                 ref={formRef}
                 onSubmit={!sealing ? handleSubmit : undefined}
             >
                 {/* File Input */}
-                <label className="small" style={{ color: isDark ? '#ccc' : undefined }}>Select File (Any Format)</label>
+                <label className="small" style={{ color: isDark ? '#ccc' : undefined }}>
+                    {offlineMode ? "Select Local File to Hash (Any Format, Any Size)" : "Select File (Any Format)"}
+                </label>
                 <input
                     style={{
                         display: "block", marginTop: 8, marginBottom: 16,
@@ -274,7 +420,7 @@ export default function AddArtifactForm({
                     }}
                     type="file"
                     name="file"
-                    accept=".pdf,.doc,.docx,.txt,.md,.jpg,.jpeg,.png,.webp"
+                    accept={offlineMode ? undefined : ".pdf,.doc,.docx,.txt,.md,.jpg,.jpeg,.png,.webp"}
                     required
                     onChange={handleFileChange}
                 />
@@ -291,20 +437,47 @@ export default function AddArtifactForm({
                         <p className="small" style={{ marginBottom: 4, color: isDark ? '#ccc' : undefined }}>Type: {file.type || "Unknown/Binary"}</p>
                         <p className="small" style={{ marginBottom: 8, color: isDark ? '#ccc' : undefined }}>Size: {(file.size / (1024 * 1024)).toFixed(2)} MB</p>
 
-                        {preview && (
-                            <div style={{ marginTop: 10 }}>
-                                <img
-                                    src={preview}
-                                    alt="Preview"
-                                    style={{ maxWidth: "100%", maxHeight: 200, border: isDark ? "1px solid #444" : "1px solid #ddd" }}
-                                />
-                            </div>
-                        )}
+                        {offlineMode ? (
+                            hashingBusy ? (
+                                <p className="small" style={{ marginTop: 8, color: isDark ? '#a7f3d0' : '#047857' }}>
+                                    Computing SHA-256 locally in your browser...
+                                </p>
+                            ) : isValidSha256Hex(clientHash) ? (
+                                <div
+                                    style={{
+                                        marginTop: 10,
+                                        padding: "10px 12px",
+                                        borderRadius: 6,
+                                        border: "1px solid rgba(16, 185, 129, 0.45)",
+                                        background: isDark ? "rgba(16, 185, 129, 0.12)" : "rgba(16, 185, 129, 0.08)",
+                                    }}
+                                >
+                                    <div style={{ fontSize: 12, fontWeight: 700, color: isDark ? "#6ee7b7" : "#047857", marginBottom: 4 }}>
+                                        Computed locally in your browser. Zero bytes will be uploaded.
+                                    </div>
+                                    <div style={{ fontFamily: "monospace", fontSize: 11.5, wordBreak: "break-all", color: isDark ? "#e2e8f0" : "#111827" }}>
+                                        {clientHash}
+                                    </div>
+                                </div>
+                            ) : null
+                        ) : (
+                            <>
+                                {preview && (
+                                    <div style={{ marginTop: 10 }}>
+                                        <img
+                                            src={preview}
+                                            alt="Preview"
+                                            style={{ maxWidth: "100%", maxHeight: 200, border: isDark ? "1px solid #444" : "1px solid #ddd" }}
+                                        />
+                                    </div>
+                                )}
 
-                        {!preview && (
-                            <div style={{ marginTop: 10, fontStyle: 'italic', fontSize: 12, color: isDark ? '#888' : '#666' }}>
-                                Binary/Document file will be sealed securely.
-                            </div>
+                                {!preview && (
+                                    <div style={{ marginTop: 10, fontStyle: 'italic', fontSize: 12, color: isDark ? '#888' : '#666' }}>
+                                        Binary/Document file will be sealed securely.
+                                    </div>
+                                )}
+                            </>
                         )}
                     </div>
                 )}
@@ -333,7 +506,7 @@ export default function AddArtifactForm({
 
                 <button
                     type="submit"
-                    disabled={sealing || !file || oversized || limitReached}
+                    disabled={sealing || !file || limitReached || (offlineMode ? !isValidSha256Hex(clientHash) || hashingBusy : oversized)}
                     style={{
                         display: "inline-block",
                         background: isDark ? "#fff" : "#000",
@@ -343,12 +516,12 @@ export default function AddArtifactForm({
                         border: isDark ? "1px solid #fff" : "1px solid #000",
                         fontSize: 14,
                         cursor: "pointer",
-                        opacity: file && !sealing && !oversized && !limitReached ? 1 : 0.5,
-                        pointerEvents: file && !sealing && !oversized && !limitReached ? 'auto' : 'none',
+                        opacity: file && !sealing && !limitReached && (offlineMode ? isValidSha256Hex(clientHash) && !hashingBusy : !oversized) ? 1 : 0.5,
+                        pointerEvents: file && !sealing && !limitReached && (offlineMode ? isValidSha256Hex(clientHash) && !hashingBusy : !oversized) ? 'auto' : 'none',
                         transition: 'all 0.2s'
                     }}
                 >
-                    {sealing ? "Sealing..." : "Seal Page"}
+                    {sealing ? "Sealing..." : offlineMode ? "Seal Hash Only" : "Seal Page"}
                 </button>
             </form>
         </>

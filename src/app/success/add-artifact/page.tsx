@@ -6,6 +6,7 @@ import {
   verifyOwnerToken,
 } from "@/lib/auth";
 import { getChainUploadLimits } from "@/lib/storageGuard";
+import { isHashOnlyText } from "@/lib/hashOnly";
 import AddArtifactForm from "./AddArtifactForm";
 
 export const dynamic = "force-dynamic";
@@ -71,6 +72,7 @@ export default function AddArtifactPage({
         existingCount={existingCount}
         isPaid={isPaid}
         isTeamTest={isTeamTest}
+        defaultOffline={isHashOnlyText(auth.record.canonical_text)}
       />
 
       <p className="small" style={{ marginTop: 14 }}>

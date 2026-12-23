@@ -15,6 +15,7 @@ import { checkDiskForUpload, getChainUploadLimits } from "@/lib/storageGuard";
 import { writeChainPdf } from "@/lib/chainPdf";
 import { buildArtifactCertificatePdf } from "@/lib/pdf";
 import { putArtifactFile, getArtifactPath } from "@/lib/artifactStorage";
+import { isValidSha256Hex } from "@/lib/hashOnly";
 import { Readable } from "stream";
 
 export const maxDuration = 300; // 5 minutes for large uploads
@@ -52,6 +53,115 @@ function waitForDrain(stream: fs.WriteStream): Promise<void> {
 
 export async function POST(req: NextRequest) {
   const uploadMode = req.headers.get("x-upload-mode");
+
+  // --- HASH-ONLY MODE (Offline Vault / Zero-Upload Chained Artifact) ---
+  if (uploadMode === "hash-only") {
+    try {
+      const body = await req.json();
+      const parentId = String(body?.parentId || "");
+      const t = String(body?.token || req.headers.get("x-token") || req.headers.get("x-owner-token") || "");
+      const normalizedHash = String(body?.clientHash || "").trim().toLowerCase();
+      const filename = sanitizeFilename(String(body?.filename || "offline-artifact"));
+      const mimeType =
+        String(body?.mimeType || "application/octet-stream").replace(/[^\x20-\x7E]/g, "") ||
+        "application/octet-stream";
+      const sizeBytes = Number.isFinite(Number(body?.sizeBytes)) ? Math.max(0, Math.floor(Number(body.sizeBytes))) : 0;
+      const thoughtCaption = body?.thoughtCaption ? String(body.thoughtCaption).slice(0, 240) : null;
+
+      if (!parentId) {
+        return NextResponse.json({ error: "Missing parentId" }, { status: 400 });
+      }
+      if (!isValidSha256Hex(normalizedHash)) {
+        return NextResponse.json(
+          { error: "A valid 64-character SHA-256 hex hash is required for Offline Vault (Zero-Upload) mode." },
+          { status: 400 }
+        );
+      }
+
+      const auth = verifyOwnerToken(parentId, t);
+      if (!auth.ok) {
+        return NextResponse.json({ error: auth.error }, { status: auth.status });
+      }
+      const parent = auth.record;
+      const isDev = process.env.NODE_ENV === "development";
+      if ((parent.status !== "issued" && parent.status !== "paid") && !isDev) {
+        return NextResponse.json({ error: "Parent not valid" }, { status: 400 });
+      }
+
+      const isTeamTest = isTeamTestAuthorized(req);
+      const { isPaid, maxFiles } = getChainUploadLimits(parent, isTeamTest);
+      const diskCheck = checkDiskForUpload(isPaid);
+      if (!diskCheck.ok) {
+        return NextResponse.json({ error: diskCheck.error }, { status: diskCheck.status });
+      }
+      if (maxFiles !== null) {
+        const existingCount = dbArtifactsForParent(parentId).length;
+        if (existingCount >= maxFiles) {
+          return NextResponse.json(
+            {
+              error: isPaid
+                ? `Chain page limit reached (${maxFiles} pages per chain). Contact team.proofofthought@gmail.com for expanded custody.`
+                : `Early Access limit reached (${maxFiles} pages per chain). Upgrade to a paid tier or contact us for expanded custody.`,
+            },
+            { status: 403 }
+          );
+        }
+      }
+
+      const artifactId = newArtifactId();
+      const last = dbLastArtifactForParent(parentId);
+      const prev = last?.chain_hash || parent.content_hash;
+      const ch = chainHash(prev, normalizedHash);
+      const issuedAtUtc = new Date().toISOString();
+      const verifyUrl = `${config.appBaseUrl}/verify/${parentId}`;
+
+      const receipt = await buildArtifactCertificatePdf({
+        id: artifactId,
+        parentCertificateId: parentId,
+        issuedAtUtc,
+        registryNo: parent.registry_no ? String(parent.registry_no) : null,
+        originalFilename: filename,
+        mimeType,
+        sizeBytes,
+        contentHash: normalizedHash,
+        chainHash: ch,
+        fileBuffer: undefined,
+        caption: thoughtCaption,
+        verificationUrl: verifyUrl,
+      });
+
+      const receiptPath = putArtifactFile(parentId, artifactId, "receipt.pdf", receipt);
+
+      dbInsertArtifact({
+        id: artifactId,
+        parent_certificate_id: parentId,
+        artifact_type: "hash-only",
+        original_filename: filename,
+        canonical_hash: normalizedHash,
+        chain_hash: ch,
+        issued_at: issuedAtUtc,
+        storage_key: "hash-only",
+        receipt_pdf_key: receiptPath,
+        thought_caption: thoughtCaption,
+        mime_type: mimeType,
+        size_bytes: sizeBytes,
+      });
+
+      if (parent.status === "issued") {
+        try {
+          const chainKey = await writeChainPdf(parentId);
+          dbSetChainPdfKey(parentId, chainKey);
+        } catch (e) {
+          console.error("Chain update failed", e);
+        }
+      }
+
+      return NextResponse.json({ success: true, redirect: `/success?id=${parentId}&t=${t}` });
+    } catch (e: any) {
+      console.error("Hash-only artifact error:", e);
+      return NextResponse.json({ error: e?.message || "Hash-only sealing failed." }, { status: 500 });
+    }
+  }
 
   // --- RAW STREAMING MODE (For Large Files) ---
   if (uploadMode === "raw") {
