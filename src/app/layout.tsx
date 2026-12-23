@@ -15,9 +15,10 @@ function getSiteUrl(): URL {
   return new URL("https://www.proof-of-thought.com");
 }
 
-const OG_TITLE = `${TENANT_CONFIG.appName} — Your raw idea might be worth more than you think.`;
+const BRAND_NAME = isWillsTheme ? TENANT_CONFIG.appName : "Proof of Thought™";
+const OG_TITLE = `${BRAND_NAME}: Seal Proof of Your Idea in 30 Seconds`;
 const OG_DESCRIPTION =
-  "Timestamp what you created in 30 seconds. Kept private — never made public. Early Access: $0 (first 100 digitally engraved seals free).";
+  "Timestamp what you created in 30 seconds. Kept private, never made public. Early Access: $0 (first 100 digitally engraved seals free).";
 
 export const metadata: Metadata = {
   metadataBase: getSiteUrl(),
@@ -35,7 +36,7 @@ export const metadata: Metadata = {
         width: 2400,
         height: 1260,
         type: "image/jpeg",
-        alt: `${TENANT_CONFIG.appName} — Your raw idea might be worth more than you think.`,
+        alt: `${BRAND_NAME}: Seal Proof of Your Idea in 30 Seconds`,
       },
     ],
   },
