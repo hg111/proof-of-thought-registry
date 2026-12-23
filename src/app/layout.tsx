@@ -3,9 +3,47 @@ import type { Metadata } from "next";
 import { NavWrapper } from "@/components/NavWrapper";
 import { TENANT_CONFIG, isWillsTheme } from "@/lib/tenant";
 
+function getSiteUrl(): URL {
+  const raw = process.env.APP_BASE_URL;
+  if (raw) {
+    try {
+      return new URL(raw);
+    } catch {
+      // fall through to production URL
+    }
+  }
+  return new URL("https://www.proof-of-thought.com");
+}
+
+const OG_TITLE = `${TENANT_CONFIG.appName} — Your raw idea might be worth more than you think.`;
+const OG_DESCRIPTION =
+  "Timestamp what you created in 30 seconds. Kept private — never made public. Early Access: $0 (first 100 digitally engraved seals free).";
+
 export const metadata: Metadata = {
+  metadataBase: getSiteUrl(),
   title: TENANT_CONFIG.appName, // Dynamic based on tenant
-  description: "Independent digital evidence custodian \u2014 Certificates of Conception & Possession."
+  description: OG_DESCRIPTION,
+  openGraph: {
+    type: "website",
+    url: "/",
+    siteName: TENANT_CONFIG.appName,
+    title: OG_TITLE,
+    description: OG_DESCRIPTION,
+    images: [
+      {
+        url: "/assets/og-card.png",
+        width: 1200,
+        height: 630,
+        alt: `${TENANT_CONFIG.appName} — Your raw idea might be worth more than you think.`,
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: OG_TITLE,
+    description: OG_DESCRIPTION,
+    images: ["/assets/og-card.png"],
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
