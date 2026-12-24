@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { isTractionUIEnabled } from '@/lib/flags';
+import TractionComingSoon from '@/components/TractionComingSoon';
 import FeatureLock from '@/components/FeatureLock';
 import { getTier, PricingTier, canAccessDealRoom, TIER_NAMES } from '@/lib/pricing';
 import '../traction.css';
@@ -67,6 +68,7 @@ export default function TractionAccessPage() {
     }, []);
 
     useEffect(() => {
+        if (!isTractionUIEnabled()) return;
         if (!recordId) return;
         const headers: HeadersInit = ownerToken ? { 'x-owner-token': ownerToken } : {};
         // Fetch Record Details
@@ -116,23 +118,20 @@ export default function TractionAccessPage() {
     }, [recordId, ownerToken, fetchAccessData]);
 
     useEffect(() => {
-        const isEnabled = isTractionUIEnabled();
-        if (!isEnabled) {
-            router.replace('/404');
-        } else {
-            setEnabled(true);
-        }
+        setEnabled(isTractionUIEnabled());
 
         const saved = localStorage.getItem('pot-traction-theme') as 'dark' | 'light';
         if (saved) setTheme(saved);
-    }, [router]);
+    }, []);
 
     useEffect(() => {
+        if (!enabled) return;
         document.documentElement.setAttribute('data-theme', theme);
         localStorage.setItem('pot-traction-theme', theme);
-    }, [theme]);
+    }, [theme, enabled]);
 
-    if (!enabled) return null;
+    if (enabled === null) return null;
+    if (!enabled) return <TractionComingSoon />;
 
     const handleSaveSettings = async () => {
         if (!recordId) return;

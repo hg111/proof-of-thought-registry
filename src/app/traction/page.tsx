@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { isTractionUIEnabled } from '@/lib/flags';
+import TractionComingSoon from '@/components/TractionComingSoon';
 import PerformanceTimeline from '@/components/traction/PerformanceTimeline';
 import FeatureLock from '@/components/FeatureLock'; // New import
 import { getTier, PricingTier, canAccessTraction } from '@/lib/pricing'; // New import
@@ -80,6 +81,7 @@ export default function TractionReceiptPage() {
     const [recentRecords, setRecentRecords] = useState<any[]>([]);
 
     useEffect(() => {
+        if (!isTractionUIEnabled()) return;
         if (!recordId) {
             // Load list strictly for records whose owner tokens are stored locally
             const entries = Object.entries(recordTokens).map(([id, t]) => ({ id, t }));
@@ -131,13 +133,8 @@ export default function TractionReceiptPage() {
 
 
     useEffect(() => {
-        const isEnabled = isTractionUIEnabled();
-        if (!isEnabled) {
-            router.replace('/404');
-        } else {
-            setEnabled(true);
-        }
-    }, [router]);
+        setEnabled(isTractionUIEnabled());
+    }, []);
 
     // Theme is now isolated to this component tree, preventing leaks to other pages
     const [theme, setTheme] = useState<'dark' | 'light'>('dark');
@@ -151,7 +148,8 @@ export default function TractionReceiptPage() {
         localStorage.setItem('pot-traction-theme', theme);
     }, [theme]);
 
-    if (!enabled) return null;
+    if (enabled === null) return null;
+    if (!enabled) return <TractionComingSoon />;
 
     // --- LOCK UI ---
     if (recordId && !accessGranted) {
