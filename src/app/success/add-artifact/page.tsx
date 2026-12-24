@@ -7,6 +7,7 @@ import {
 } from "@/lib/auth";
 import { getChainUploadLimits } from "@/lib/storageGuard";
 import { isHashOnlyText } from "@/lib/hashOnly";
+import { isVaultEncryptionEnabled } from "@/lib/vaultCrypto";
 import AddArtifactForm from "./AddArtifactForm";
 
 export const dynamic = "force-dynamic";
@@ -73,6 +74,7 @@ export default function AddArtifactPage({
         isPaid={isPaid}
         isTeamTest={isTeamTest}
         defaultOffline={isHashOnlyText(auth.record.canonical_text)}
+        encryptionAtRest={isVaultEncryptionEnabled()}
       />
 
       <p className="small" style={{ marginTop: 14 }}>

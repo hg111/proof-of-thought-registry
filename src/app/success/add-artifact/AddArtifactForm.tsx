@@ -15,6 +15,7 @@ export default function AddArtifactForm({
     isPaid = false,
     isTeamTest = false,
     defaultOffline = false,
+    encryptionAtRest = false,
 }: {
     parentId: string;
     t: string;
@@ -25,6 +26,7 @@ export default function AddArtifactForm({
     isPaid?: boolean;
     isTeamTest?: boolean;
     defaultOffline?: boolean;
+    encryptionAtRest?: boolean;
 }) {
     const [offlineMode, setOfflineMode] = useState(defaultOffline);
     const [clientHash, setClientHash] = useState("");
@@ -387,6 +389,12 @@ export default function AddArtifactForm({
                     Offline Vault (Zero-Upload)
                 </button>
             </div>
+
+            {!offlineMode && encryptionAtRest && (
+                <p className="small" style={{ marginTop: -8, marginBottom: 14, color: isDark ? "#6ee7b7" : "#047857" }}>
+                    Encrypted in transit (HTTPS) and at rest with AES-256-GCM.
+                </p>
+            )}
 
             {offlineMode && (
                 <div

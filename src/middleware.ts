@@ -32,6 +32,7 @@ function isPublicPath(pathname: string) {
   if (pathname === "/contact") return true;
   if (pathname === "/terms") return true;
   if (pathname === "/privacy") return true;
+  if (pathname === "/security") return true;
 
   // Stripe webhook must remain reachable
   if (pathname.startsWith("/api/webhooks/stripe")) return true;

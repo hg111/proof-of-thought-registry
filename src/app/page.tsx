@@ -184,6 +184,7 @@ function LandingPageContent() {
         <a href={`/verify${isLight ? '?theme=light' : ''}`}>Verification Portal</a>
         <a href={`/terms${isLight ? '?theme=light' : ''}`}>Terms</a>
         <a href={`/privacy${isLight ? '?theme=light' : ''}`}>Privacy</a>
+        <a href={`/security${isLight ? '?theme=light' : ''}`}>Security</a>
         <a href={`/contact${isLight ? '?theme=light' : ''}`}>Contact</a>
       </div>
       <div style={{ textAlign: "center", marginTop: 20, fontSize: 11, color: "var(--muted)" }}>

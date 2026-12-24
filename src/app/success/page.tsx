@@ -1,5 +1,6 @@
 import { dbArtifactsForParent, dbGetSubmission } from "@/lib/db";
 import { config } from "@/lib/config";
+import { isVaultEncryptionEnabled } from "@/lib/vaultCrypto";
 import SuccessView from "@/components/SuccessView";
 
 export const dynamic = 'force-dynamic';
@@ -44,6 +45,7 @@ export default async function SuccessPage({ searchParams }: { searchParams: { id
       artifacts={artifacts}
       t={t}
       privateUrl={privateUrl}
+      encryptionAtRest={isVaultEncryptionEnabled()}
     />
   );
 }

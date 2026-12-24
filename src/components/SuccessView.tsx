@@ -23,9 +23,10 @@ interface SuccessViewProps {
     artifacts: any[];
     t: string;
     privateUrl: string;
+    encryptionAtRest?: boolean;
 }
 
-export default function SuccessView({ sub, artifacts, t, privateUrl }: SuccessViewProps) {
+export default function SuccessView({ sub, artifacts, t, privateUrl, encryptionAtRest = false }: SuccessViewProps) {
     const [theme, setTheme] = useState<'light' | 'dark'>('light');
     const [mounted, setMounted] = useState(false);
 
@@ -124,6 +125,8 @@ export default function SuccessView({ sub, artifacts, t, privateUrl }: SuccessVi
                     value={
                         isHashOnly
                             ? "Offline Vault (Zero-Upload): original content kept offline by holder"
+                            : encryptionAtRest
+                            ? "Private Online Vault (AES-256-GCM Encrypted at Rest)"
                             : "Private Online Vault"
                     }
                     mode={theme}

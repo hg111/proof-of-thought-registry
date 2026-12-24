@@ -45,6 +45,7 @@ function StartPageContent() {
     engravedCap: 100,
     engravedRemaining: 100,
     teamTestMode: false,
+    encryptionAtRest: false,
   });
 
   useEffect(() => {
@@ -56,6 +57,7 @@ function StartPageContent() {
             engravedCap: d.engravedCap,
             engravedRemaining: d.engravedRemaining,
             teamTestMode: !!d.teamTestMode,
+            encryptionAtRest: !!d.encryptionAtRest,
           });
         }
       })
@@ -327,9 +329,25 @@ function StartPageContent() {
                 }}
               />
               <div>
-                <div className="start-tier-title">Private Online Vault</div>
+                <div className="start-tier-title">
+                  Private Online Vault{" "}
+                  {trialStatus.encryptionAtRest && (
+                    <span
+                      style={{
+                        opacity: 0.78,
+                        fontWeight: 500,
+                        fontSize: 12,
+                        color: isLight ? "#047857" : "#6ee7b7",
+                      }}
+                    >
+                      AES-256-GCM Encrypted
+                    </span>
+                  )}
+                </div>
                 <div className="start-tier-desc">
-                  Store your verbatim text privately online. Downloadable anytime with your private control link.
+                  {trialStatus.encryptionAtRest
+                    ? "Encrypted in transit (HTTPS) and at rest (AES-256-GCM). Downloadable anytime via your private control link."
+                    : "Store your verbatim text privately online. Downloadable anytime with your private control link."}
                 </div>
               </div>
             </label>
@@ -359,6 +377,58 @@ function StartPageContent() {
               </div>
             </label>
           </div>
+
+          <details
+            style={{
+              marginBottom: 20,
+              padding: "10px 14px",
+              borderRadius: 8,
+              border: isLight ? "1px solid #e2e8f0" : "1px solid rgba(255,255,255,0.12)",
+              background: isLight ? "#f8fafc" : "rgba(255,255,255,0.025)",
+              fontSize: 12.5,
+              lineHeight: 1.55,
+            }}
+          >
+            <summary
+              style={{
+                cursor: "pointer",
+                fontWeight: 600,
+                color: isLight ? "#1e3a8a" : "#93c5fd",
+                userSelect: "none",
+              }}
+            >
+              How is my idea protected? (Plain-English Security Overview)
+            </summary>
+            <div style={{ marginTop: 10, color: isLight ? "#334155" : "rgba(233,237,247,0.85)" }}>
+              <p style={{ margin: "0 0 8px 0" }}>
+                <strong>Private Online Vault:</strong> Protected in transit with HTTPS and encrypted at rest using <strong>AES-256-GCM</strong>, the same standard trusted by banks, Apple FileVault, 1Password, and U.S. government systems:
+              </p>
+              <ul style={{ margin: "0 0 10px 18px", padding: 0 }}>
+                <li style={{ marginBottom: 4 }}>
+                  <strong>Practically unbreakable strength:</strong> A 256-bit key has more combinations than atoms in the observable universe and remains secure even against future quantum computers.
+                </li>
+                <li style={{ marginBottom: 4 }}>
+                  <strong>Built-in tamper detection:</strong> GCM attaches an integrity seal to every encrypted record, so even a single altered bit on disk is immediately rejected.
+                </li>
+                <li>
+                  <strong>Protected backups:</strong> Raw database copies and disk snapshots appear as unreadable random noise without the separate secret key.
+                </li>
+              </ul>
+              <p style={{ margin: "0 0 8px 0" }}>
+                <strong>Offline Vault (Zero-Upload):</strong> Prefer not to trust any server at all? Your browser computes the SHA-256 fingerprint locally, so zero bytes of your idea ever leave your device.
+              </p>
+              <a
+                href={`/security${isLight ? "?theme=light" : ""}`}
+                style={{
+                  color: isLight ? "#2563eb" : "#60a5fa",
+                  fontWeight: 600,
+                  textDecoration: "underline",
+                }}
+              >
+                Read full Security &amp; Custody Overview →
+              </a>
+            </div>
+          </details>
 
           {custodyMode === "VAULT" ? (
             <>
