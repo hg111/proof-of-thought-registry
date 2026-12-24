@@ -4,6 +4,7 @@ import fs from "fs";
 import path from "path";
 import { dbGetArtifact, dbGetSubmission } from "@/lib/db";
 import { config } from "@/lib/config";
+import { readVaultFile } from "@/lib/vaultCrypto";
 
 export const runtime = "nodejs";
 
@@ -34,8 +35,7 @@ export async function GET(req: NextRequest, ctx: { params: { id: string } }) {
             return NextResponse.json({ error: "File missing on disk" }, { status: 404 });
         }
 
-        const stat = fs.statSync(fullPath);
-        const fileStream = fs.createReadStream(fullPath);
+        const buf = readVaultFile(fullPath);
 
         const mime = artifact.mime_type || "application/octet-stream";
         const filename = artifact.original_filename || `artifact-${id}.bin`;
@@ -51,11 +51,11 @@ export async function GET(req: NextRequest, ctx: { params: { id: string } }) {
 
         const dispositionType = (canPreview && !forceDownload) ? "inline" : "attachment";
 
-        return new NextResponse(fileStream as any, {
+        return new NextResponse(new Uint8Array(buf), {
             headers: {
                 "content-type": mime,
                 "content-disposition": `${dispositionType}; filename="${filename}"`,
-                "content-length": stat.size.toString(),
+                "content-length": buf.length.toString(),
                 "cache-control": "no-store",
             },
         });

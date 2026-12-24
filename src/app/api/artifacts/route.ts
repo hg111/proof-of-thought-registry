@@ -16,6 +16,7 @@ import { writeChainPdf } from "@/lib/chainPdf";
 import { buildArtifactCertificatePdf } from "@/lib/pdf";
 import { putArtifactFile, getArtifactPath } from "@/lib/artifactStorage";
 import { isValidSha256Hex } from "@/lib/hashOnly";
+import { createVaultFileWriter, readVaultFile, type VaultFileWriter } from "@/lib/vaultCrypto";
 import { Readable } from "stream";
 
 export const maxDuration = 300; // 5 minutes for large uploads
@@ -165,7 +166,7 @@ export async function POST(req: NextRequest) {
 
   // --- RAW STREAMING MODE (For Large Files) ---
   if (uploadMode === "raw") {
-    let activeStream: fs.WriteStream | null = null;
+    let activeWriter: VaultFileWriter | null = null;
     let activeFilePath: string | null = null;
     try {
       const parentId = req.headers.get("x-parent-id");
@@ -226,13 +227,13 @@ export async function POST(req: NextRequest) {
       const artifactId = newArtifactId();
       const { full: filePath, key: storageKey } = getArtifactPath(parentId, artifactId, filename);
 
-      const fileStream = fs.createWriteStream(filePath);
-      activeStream = fileStream;
+      const writer = createVaultFileWriter(filePath);
+      activeWriter = writer;
       activeFilePath = filePath;
       const hasher = crypto.createHash("sha256");
       let bytesWritten = 0;
 
-      // Stream Processing (Low Memory)
+      // Stream Processing (Low Memory + On-the-fly AES-256-GCM encryption at rest)
       // @ts-ignore - Readable.fromWeb matches NextRequest body types mostly
       const webStream = Readable.fromWeb(req.body as any);
 
@@ -240,9 +241,8 @@ export async function POST(req: NextRequest) {
         const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
         bytesWritten += buf.length;
         if (bytesWritten > maxFileBytes) {
-          fileStream.destroy();
-          try { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch { }
-          activeStream = null;
+          writer.abort();
+          activeWriter = null;
           activeFilePath = null;
           return NextResponse.json(
             {
@@ -254,16 +254,10 @@ export async function POST(req: NextRequest) {
           );
         }
         hasher.update(buf);
-        if (!fileStream.write(buf)) {
-          await waitForDrain(fileStream);
-        }
+        await writer.write(buf);
       }
-      await new Promise<void>((resolve, reject) => {
-        fileStream.once("finish", () => resolve());
-        fileStream.once("error", (err) => reject(err));
-        fileStream.end();
-      });
-      activeStream = null;
+      await writer.finish();
+      activeWriter = null;
       activeFilePath = null;
 
       const canonicalHash = hasher.digest("hex");
@@ -279,7 +273,7 @@ export async function POST(req: NextRequest) {
       let embedBuffer: Buffer | undefined = undefined;
       if (mimeType.startsWith("image/") && bytesWritten < 10 * 1024 * 1024) {
         try {
-          embedBuffer = fs.readFileSync(filePath);
+          embedBuffer = readVaultFile(filePath);
         } catch (e) { console.error("Failed to read image for thumb", e); }
       }
 
@@ -327,10 +321,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, redirect: `/success?id=${parentId}&t=${t}` });
 
     } catch (e: any) {
-      if (activeStream) {
-        try { activeStream.destroy(); } catch { }
-      }
-      if (activeFilePath) {
+      if (activeWriter) {
+        activeWriter.abort();
+      } else if (activeFilePath) {
         try { if (fs.existsSync(activeFilePath)) fs.unlinkSync(activeFilePath); } catch { }
       }
       console.error("Streaming Upload Error:", e);

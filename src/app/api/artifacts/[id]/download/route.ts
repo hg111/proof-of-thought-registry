@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { dbArtifactById, dbGetSubmission } from "@/lib/db";
 import { config } from "@/lib/config";
+import { readVaultFile } from "@/lib/vaultCrypto";
 
 export const runtime = "nodejs";
 
@@ -56,12 +57,13 @@ export async function GET(req: NextRequest, ctx: { params: { id: string } }) {
       );
     }
 
-    const buf = fs.readFileSync(fullPath);
+    const buf = readVaultFile(fullPath);
 
-    return new NextResponse(buf, {
+    return new NextResponse(new Uint8Array(buf), {
       headers: {
         "content-type": "application/pdf",
         "content-disposition": `attachment; filename="sealed-${id}.pdf"`,
+        "content-length": buf.length.toString(),
         "cache-control": "no-store",
       },
     });

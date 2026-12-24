@@ -3,6 +3,8 @@ import fs from "fs";
 import path from "path";
 import { config } from "@/lib/config";
 import type { RecordClass } from "@/lib/records";
+import { encryptVaultText, decryptVaultText } from "@/lib/vaultCrypto";
+import { isHashOnlyText } from "@/lib/hashOnly";
 
 type SubmissionRow = {
   id: string;
@@ -376,7 +378,9 @@ INSERT INTO submissions(
     title: args.title,
     holder_name: args.holderName,
     holder_email: args.holderEmail,
-    canonical_text: args.canonicalText,
+    canonical_text: isHashOnlyText(args.canonicalText)
+      ? args.canonicalText
+      : encryptVaultText(args.canonicalText),
     content_hash: args.contentHash,
     verify_slug: args.id,
     access_token: args.accessToken,
@@ -538,27 +542,35 @@ export function dbSetTieredContent(id: string, pitchText: string | null, summary
   `).run(pitchText, summaryText, id);
 }
 
+function decryptSubmissionRow(row: SubmissionRow | undefined): SubmissionRow | null {
+  if (!row) return null;
+  if (typeof row.canonical_text === "string") {
+    return { ...row, canonical_text: decryptVaultText(row.canonical_text) };
+  }
+  return row;
+}
+
 export function dbGetSubmission(idOrRegistry: string): SubmissionRow | null {
   // 1. Try Registry Number format (R-000... or raw digits)
   if (idOrRegistry.toString().startsWith('R-')) {
     const num = parseInt(idOrRegistry.replace('R-', ''), 10);
     const row = getDb().prepare(`SELECT * FROM submissions WHERE registry_no = ? `).get(num) as SubmissionRow | undefined;
-    if (row) return row;
+    if (row) return decryptSubmissionRow(row);
   }
 
   if (/^\d+$/.test(idOrRegistry)) {
     const row = getDb().prepare(`SELECT * FROM submissions WHERE registry_no = ? `).get(idOrRegistry) as SubmissionRow | undefined;
-    if (row) return row;
+    if (row) return decryptSubmissionRow(row);
   }
 
   // 2. Fallback to UUID
   const row = getDb().prepare(`SELECT * FROM submissions WHERE id = ? `).get(idOrRegistry) as SubmissionRow | undefined;
-  return row ?? null;
+  return decryptSubmissionRow(row);
 }
 
 export function dbGetByStripeSession(stripeSessionId: string): SubmissionRow | null {
   const row = getDb().prepare(`SELECT * FROM submissions WHERE stripe_session_id = ? `).get(stripeSessionId) as SubmissionRow | undefined;
-  return row ?? null;
+  return decryptSubmissionRow(row);
 }
 
 // --- MVP-2 Sealed Artifacts ---

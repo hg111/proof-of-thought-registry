@@ -3,6 +3,7 @@ import { config } from "@/lib/config";
 import { isTeamTestAuthorized } from "@/lib/auth";
 import { dbGetAdminStats } from "@/lib/db";
 import { getDiskUsage } from "@/lib/storageGuard";
+import { isVaultEncryptionEnabled } from "@/lib/vaultCrypto";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,7 @@ export async function GET(req: NextRequest) {
           issued: stats.last24hIssued,
         },
         teamTests: stats.teamTestCount,
+        encryptionAtRest: isVaultEncryptionEnabled(),
         disk: disk
           ? {
               usedPct: disk.usedPct,

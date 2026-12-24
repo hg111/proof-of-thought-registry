@@ -12,6 +12,7 @@ import { writePdf, writeSealPng } from "@/lib/custody";
 import { putArtifactFile } from "@/lib/artifactStorage";
 import { toSealDate, generateSealPng } from "@/lib/seal";
 import { dbSetSealObjectKey } from "@/lib/db";
+import { readVaultFile } from "@/lib/vaultCrypto";
 
 // Helper to lazy-generate Genesis PDF
 async function ensureGenesisPdf(sub: any) {
@@ -123,7 +124,7 @@ async function ensureArtifactPdf(artifact: any) {
         const storePath = path.join(config.dataDir, artifact.storage_key);
         console.log(`[LazyGen] Reading artifact asset from: ${storePath}`);
         if (fs.existsSync(storePath)) {
-            fileBuf = fs.readFileSync(storePath);
+            fileBuf = readVaultFile(storePath);
             console.log(`[LazyGen] Asset loaded. Size: ${fileBuf.length} bytes`);
         } else {
             console.warn(`[LazyGen] Asset FILE MISSING at: ${storePath}`);
@@ -251,16 +252,15 @@ export async function GET(req: NextRequest, ctx: { params: { id: string } }) {
             );
         }
 
-        const stat = fs.statSync(full);
-        const fileStream = fs.createReadStream(full);
+        const buf = readVaultFile(full);
 
         const filename = isArtifact ? `sealed-${id}.pdf` : `${id}.pdf`;
 
-        return new NextResponse(fileStream as any, {
+        return new NextResponse(new Uint8Array(buf), {
             headers: {
                 "content-type": "application/pdf",
                 "content-disposition": `inline; filename="${filename}"`,
-                "content-length": stat.size.toString(),
+                "content-length": buf.length.toString(),
                 "cache-control": "no-store",
             },
         });

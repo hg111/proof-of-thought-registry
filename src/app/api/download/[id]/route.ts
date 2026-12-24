@@ -4,6 +4,7 @@ import fs from "fs";
 import path from "path";
 import { dbGetSubmission } from "@/lib/db";
 import { config } from "@/lib/config";
+import { readVaultFile } from "@/lib/vaultCrypto";
 
 export const runtime = "nodejs";
 
@@ -65,15 +66,13 @@ export async function GET(req: Request, ctx: { params: { id: string } }) {
       return NextResponse.json({ error: "PDF not found on disk." }, { status: 404 });
     }
 
-    const stat = fs.statSync(fullPath);
-    const stream = fs.createReadStream(fullPath);
+    const buf = readVaultFile(fullPath);
 
-    // @ts-ignore
-    return new NextResponse(stream, {
+    return new NextResponse(new Uint8Array(buf), {
       headers: {
         "content-type": "application/pdf",
         "content-disposition": `attachment; filename="Proof-of-Thought-${sub.id}.pdf"`,
-        "content-length": stat.size.toString(),
+        "content-length": buf.length.toString(),
         "cache-control": "no-store",
       },
     });

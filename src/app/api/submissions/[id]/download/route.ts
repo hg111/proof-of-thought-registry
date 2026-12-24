@@ -5,6 +5,7 @@ import path from "path";
 import { dbGetSubmission } from "@/lib/db";
 import { chainPdfPath } from "@/lib/chainPdf";
 import { config } from "@/lib/config";
+import { readVaultFile } from "@/lib/vaultCrypto";
 
 export const runtime = "nodejs";
 
@@ -48,17 +49,13 @@ export async function GET(req: NextRequest, ctx: { params: { id: string } }) {
       }
     }
 
-    const stat = fs.statSync(full);
-    const fileStream = fs.createReadStream(full);
+    const buf = readVaultFile(full);
 
-    // Casting the stream to any because NextResponse expects a specific stream type
-    // but works with Node.js Readable streams in recent Next.js versions.
-    // Alternatively, use `new Response(fileStream as any, ...)`
-    return new NextResponse(fileStream as any, {
+    return new NextResponse(new Uint8Array(buf), {
       headers: {
         "content-type": "application/pdf",
         "content-disposition": `attachment; filename="proof-of-thought-${id}.pdf"`,
-        "content-length": stat.size.toString(),
+        "content-length": buf.length.toString(),
         "cache-control": "no-store",
       },
     });

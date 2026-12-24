@@ -4,6 +4,7 @@ import path from "path";
 import { PDFDocument } from "pdf-lib";
 import { dbGetSubmission, dbArtifactsForParent } from "@/lib/db";
 import { config } from "@/lib/config";
+import { readVaultFile, writeVaultFile } from "@/lib/vaultCrypto";
 
 // If you want stricter path safety later, reuse your safeResolveUnderDataDir logic.
 // For now we trust DB paths because you write them via putArtifactFile().
@@ -33,7 +34,7 @@ function mustReadPdf(keyOrPath: string, label: string) {
 
   if (!fullPath) throw new Error(`${label} path is invalid (outside dataDir): ${keyOrPath}`);
   if (!fs.existsSync(fullPath)) throw new Error(`${label} missing on disk at: ${fullPath}`);
-  return fs.readFileSync(fullPath);
+  return readVaultFile(fullPath);
 }
 
 export async function buildChainPdf(parentId: string) {
@@ -98,7 +99,6 @@ export function chainPdfPath(parentId: string) {
 export async function writeChainPdf(parentId: string) {
   const buf = await buildChainPdf(parentId);
   const full = chainPdfPath(parentId);
-  fs.mkdirSync(path.dirname(full), { recursive: true });
-  fs.writeFileSync(full, buf);
+  writeVaultFile(full, buf);
   return chainPdfKey(parentId); // ✅ return key
 }

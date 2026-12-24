@@ -5,6 +5,7 @@ import path from "path";
 import { dbGetSubmission } from "@/lib/db";
 import { config } from "@/lib/config";
 import { writeChainPdf, chainPdfPath } from "@/lib/chainPdf";
+import { readVaultFile } from "@/lib/vaultCrypto";
 
 export const runtime = "nodejs";
 
@@ -41,15 +42,13 @@ export async function GET(req: Request, ctx: { params: { id: string } }) {
       return NextResponse.json({ error: "Chain PDF not found on disk." }, { status: 404 });
     }
 
-    const stat = fs.statSync(full);
-    const stream = fs.createReadStream(full);
+    const buf = readVaultFile(full);
 
-    // @ts-ignore - Next.js App Router 14+ supports Node streams in NextResponse body
-    return new NextResponse(stream, {
+    return new NextResponse(new Uint8Array(buf), {
       headers: {
         "content-type": "application/pdf",
         "content-disposition": `attachment; filename="Proof-of-Thought-CHAIN-${sub.id}.pdf"`,
-        "content-length": stat.size.toString(),
+        "content-length": buf.length.toString(),
         "cache-control": "no-store",
       },
     });

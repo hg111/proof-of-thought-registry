@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { config } from "@/lib/config";
+import { writeVaultFile } from "@/lib/vaultCrypto";
 
 export function putArtifactFile(parentId: string, artifactId: string, name: string, buf: Buffer) {
   // KEY stored in DB (relative to dataDir)
@@ -9,8 +10,7 @@ export function putArtifactFile(parentId: string, artifactId: string, name: stri
   // FULL path on disk
   const full = path.join(config.dataDir, key);
 
-  fs.mkdirSync(path.dirname(full), { recursive: true });
-  fs.writeFileSync(full, buf);
+  writeVaultFile(full, buf);
 
   return key; // ✅ IMPORTANT
 }
@@ -27,7 +27,7 @@ export function putSubmissionFile(parentId: string, name: string, buf: Buffer) {
   const dir = path.join(config.dataDir, "submissions", parentId);
   fs.mkdirSync(dir, { recursive: true });
   const filePath = path.join(dir, name);
-  fs.writeFileSync(filePath, buf);
+  writeVaultFile(filePath, buf);
 
   // ✅ IMPORTANT: return a RELATIVE key (portable to prod storage later)
   // so DB stores: "submissions/<id>/<name>"
