@@ -2,11 +2,25 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbGetSubmission, dbInsertSignal } from '@/lib/db';
 import { checkRateLimit, getClientIp } from '@/lib/auth';
+import { isTractionUIEnabled } from '@/lib/flags';
 import { isProbablyEmail } from '@/lib/safety';
 import nodemailer from 'nodemailer';
 import crypto from 'crypto';
 
+const ALLOWED_REQUEST_TYPES = new Set([
+    'pitch',
+    'summary',
+    'full',
+    'elevator pitch (1-pager)',
+    'executive summary (deck)',
+    'full disclosure (data room)',
+]);
+
 export async function POST(req: NextRequest) {
+    if (!isTractionUIEnabled()) {
+        return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+
     try {
         const body = await req.json();
         const { record_id, requester_email, request_type } = body;
@@ -15,12 +29,31 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
         }
 
+        const cleanRecordId = String(record_id).trim();
+        if (/^(R-)?\d+$/i.test(cleanRecordId)) {
+            return NextResponse.json({ error: "Invalid record_id" }, { status: 400 });
+        }
+
+        const cleanRequestType = String(request_type).trim();
+        if (!ALLOWED_REQUEST_TYPES.has(cleanRequestType.toLowerCase())) {
+            return NextResponse.json({ error: "Invalid request_type" }, { status: 400 });
+        }
+
         const email = String(requester_email).trim();
         if (!isProbablyEmail(email)) {
             return NextResponse.json({ error: "Invalid requester_email" }, { status: 400 });
         }
 
-        const rl = checkRateLimit(`disclosure:${getClientIp(req)}:${record_id}`, 5, 60 * 60 * 1000);
+        const clientIp = getClientIp(req);
+        const globalRl = checkRateLimit(`disclosure-ip:${clientIp}`, 3, 60 * 60 * 1000);
+        if (!globalRl.allowed) {
+            return NextResponse.json(
+                { error: "Too many disclosure requests. Please try again later." },
+                { status: 429, headers: { "Retry-After": String(globalRl.retryAfterSec || 60) } }
+            );
+        }
+
+        const rl = checkRateLimit(`disclosure:${clientIp}:${cleanRecordId}`, 2, 60 * 60 * 1000);
         if (!rl.allowed) {
             return NextResponse.json(
                 { error: "Too many disclosure requests. Please try again later." },
@@ -28,16 +61,14 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        // 1. Get Record Owner
-        const record = dbGetSubmission(record_id);
-        if (!record) {
+        // 1. Get Record Owner (only allow requests against issued public records)
+        const record = dbGetSubmission(cleanRecordId);
+        if (!record || record.status !== "issued" || record.is_public !== 1) {
             return NextResponse.json({ error: "Record not found" }, { status: 404 });
         }
 
         if (!record.holder_email) {
-            // Edge case: Old record without owner email? Or just not set.
-            // For MVP, we log it but maybe can't send email.
-            console.warn("Disclosure request for record without holder_email:", record_id);
+            console.warn("Disclosure request for record without holder_email:", cleanRecordId);
             return NextResponse.json({ error: "Owner email not found for this record." }, { status: 400 });
         }
 
@@ -47,16 +78,16 @@ export async function POST(req: NextRequest) {
             id: signalId,
             record_id: record.id,
             type: 'request_access',
-            responder_name: requester_email, // Using email as name for now
+            responder_name: email, // Using email as name for now
             responder_role: 'Requester',
             val_bucket: null,
             val_exact: null,
-            note: `Requested: ${request_type}`,
+            note: `Requested: ${cleanRequestType}`,
             created_at: new Date().toISOString()
         });
 
         // 3. Email Owner
-        console.log(`Sending disclosure request email to owner: ${record.holder_email} from ${requester_email}`);
+        console.log(`Sending disclosure request email to owner: ${record.holder_email} from ${email}`);
 
         const transporter = nodemailer.createTransport({
             host: process.env.EMAIL_HOST || 'smtp.gmail.com',
@@ -80,14 +111,14 @@ export async function POST(req: NextRequest) {
 Record: R-${String(record.registry_no).padStart(16, '0')}
 Title: ${record.title || 'Untitled'}
 
-Requester: ${requester_email}
-Requested Tier: ${request_type}
+Requester: ${email}
+Requested Tier: ${cleanRequestType}
 
 To grant access, click this direct link to open your **Deal Room**:
 ${link}
 
 1. Go to "Create Access Link"
-2. Select "${request_type}" disclosure
+2. Select "${cleanRequestType}" disclosure
 3. Click "Generate Secure Link"
 
             (This is an automated notification.)`;
@@ -95,7 +126,7 @@ ${link}
         await transporter.sendMail({
             from: process.env.EMAIL_FROM || '"Proof-of-Thought" <no-reply@proofofthought.io>',
             to: record.holder_email,
-            replyTo: requester_email, // Allow owner to just hit reply!
+            replyTo: email, // Allow owner to just hit reply!
             subject: subject,
             text: text,
         });

@@ -55,12 +55,30 @@ function isPublicPath(pathname: string) {
 }
 
 export function middleware(req: NextRequest) {
+  const { pathname, search } = req.nextUrl;
+  const tractionEnabled = process.env.NEXT_PUBLIC_ENABLE_TRACTION_UI === "true";
+
+  if (!tractionEnabled) {
+    if (pathname === "/api/traction" || pathname.startsWith("/api/traction/")) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+    if (
+      pathname === "/v" ||
+      pathname.startsWith("/v/") ||
+      pathname === "/ack" ||
+      pathname.startsWith("/ack/")
+    ) {
+      const url = req.nextUrl.clone();
+      url.pathname = "/traction";
+      url.search = "";
+      return NextResponse.redirect(url);
+    }
+  }
+
   // Private gate is opt-in only; public launch runs with gate disabled by default
   if (process.env.ENABLE_PRIVATE_GATE !== "true") {
     return NextResponse.next();
   }
-
-  const { pathname, search } = req.nextUrl;
 
   if (isPublicPath(pathname)) return NextResponse.next();
 

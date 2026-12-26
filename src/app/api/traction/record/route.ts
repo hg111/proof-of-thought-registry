@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbGetSubmission } from '@/lib/db';
 import { getOwnerToken, sanitizeRecordForClient, verifyOwnerToken } from '@/lib/auth';
+import { isTractionUIEnabled } from '@/lib/flags';
 
 export async function GET(req: NextRequest) {
+    if (!isTractionUIEnabled()) {
+        return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+
     const { searchParams } = new URL(req.url);
     const recordId = searchParams.get('record_id');
 
@@ -57,6 +62,16 @@ export async function GET(req: NextRequest) {
                 } catch (e) {
                     console.error("Failed to log access", e);
                 }
+            }
+        }
+
+        if (!isOwner && !isAuthorizedViewer) {
+            if (
+                record.status !== 'issued' ||
+                record.is_public !== 1 ||
+                /^(R-)?\d+$/i.test(recordId.trim())
+            ) {
+                return NextResponse.json({ error: 'Access denied' }, { status: 403 });
             }
         }
 

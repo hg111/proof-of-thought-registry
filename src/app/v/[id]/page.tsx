@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
+import { isTractionUIEnabled } from '@/lib/flags';
+import TractionComingSoon from '@/components/TractionComingSoon';
 import '../radiant.css';
 
 export default function RadiantVerifierPage() {
@@ -33,7 +35,7 @@ export default function RadiantVerifierPage() {
     }, [params]);
 
     useEffect(() => {
-        if (!id) return;
+        if (!id || !isTractionUIEnabled()) return;
 
         // Check for access token in URL
         const params = new URLSearchParams(window.location.search);
@@ -97,6 +99,8 @@ export default function RadiantVerifierPage() {
             setNdaLoading(false);
         }
     };
+
+    if (!isTractionUIEnabled()) return <TractionComingSoon />;
 
     if (!hasLoaded || !record) return <div className="radiant-body"><div style={{ opacity: 0.5 }}>Verifying...</div></div>;
 

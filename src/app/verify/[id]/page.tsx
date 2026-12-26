@@ -13,7 +13,7 @@ export default async function VerifyPage({ params }: { params: { id: string } })
   const id = params.id;
   const sub = dbGetSubmission(id);
 
-  if (!sub) {
+  if (!sub || sub.status !== "issued") {
     return (
       <>
         <h1 className="h1">Not found</h1>

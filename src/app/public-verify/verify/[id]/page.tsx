@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export default function PublicVerify({ params }: { params: { id: string } }) {
   const sub = dbGetSubmission(params.id);
-  if (!sub) return <h1>Not Found</h1>;
+  if (!sub || sub.status !== "issued") return <h1>Not Found</h1>;
 
   const day = sub.issued_at?.slice(0, 10) ?? null;
   const root = day ? getDailyRootForDate(day) : null;

@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { dbGetSignalsForRecord } from '@/lib/db';
+import { dbGetSignalsForRecord, dbVerifyAccessToken } from '@/lib/db';
 import { getOwnerToken, verifyOwnerToken } from '@/lib/auth';
+import { isTractionUIEnabled } from '@/lib/flags';
 
 export async function GET(req: NextRequest) {
+    if (!isTractionUIEnabled()) {
+        return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+
     const { searchParams } = new URL(req.url);
     const record_id = searchParams.get('record_id');
 
@@ -10,13 +15,31 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ error: "Missing record_id" }, { status: 400 });
     }
 
-    const signals = dbGetSignalsForRecord(record_id);
     const ownerCheck = verifyOwnerToken(record_id, getOwnerToken(req));
 
     if (!ownerCheck.ok) {
-        // Non-owners only receive public-safe signals (never access logs, IPs, invite tokens, or access tokens)
+        const accessToken = searchParams.get('access_token');
+        const verification = accessToken ? dbVerifyAccessToken(accessToken) : null;
+        if (!verification || !verification.valid || verification.recordId !== record_id) {
+            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        }
+
+        // Valid viewer tokens only receive anonymized aggregate-safe signals (never requester emails or private notes)
+        const signals = dbGetSignalsForRecord(record_id)
+            .filter(s => s.type !== 'request_access')
+            .map(s => ({
+                id: s.id,
+                record_id: s.record_id,
+                type: s.type,
+                responder_role: s.responder_role,
+                val_bucket: s.val_bucket,
+                val_exact: s.val_exact,
+                created_at: s.created_at,
+            }));
         return NextResponse.json({ signals, logs: [], tokens: [] });
     }
+
+    const signals = dbGetSignalsForRecord(record_id);
 
     const { dbGetAccessLogs, dbGetAccessTokens, dbGetInvitesForRecord } = await import('@/lib/db');
 
